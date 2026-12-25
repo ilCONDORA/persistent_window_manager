@@ -34,7 +34,7 @@ Update the package to the latest Flutter (3.50.4) and to the new versions of `wi
 
 - Wayland does not let apps know or choose where their windows are, so the position cannot be restored there. It was already so in 3.x, which used functions with the same limit.
 - In full screen macOS also reports the window as maximized (`isZoomed`), so that flag is not read while the window is in full screen.
-- macOS has two ways to maximize: Zoom, used by `maximize()`, and Fill (macOS 15, first button of Fill & Arrange), which usually leaves a margin. A window reopened with Zoom is not filled for macOS, so pressing Fill probably only adds the margin. In Safari a second double click does not undo Fill, dragging the window does (Firefox bug 1928041).
+- macOS has two ways to maximize: Zoom, used by `maximize()`, and Fill (macOS 15, first button of Fill & Arrange), which usually leaves a margin. A window reopened with Zoom may not count as filled, so pressing Fill could only add the margin: suspected, but the user saw no problem in the final test. In Safari a second double click does not undo Fill, dragging the window does (Firefox bug 1928041).
 - When a window moved with Win + arrows is un-maximized, Windows goes back to the place before the shortcuts, on the new monitor. After a relaunch the package goes back to the last snapped place, because the library does not tell that a window is snapped.
 - `Window` cannot be mocked with a plain `Mock`: its `title` getter is nullable and its setter is not, so the field must be declared by hand.
 - On Windows, maximizing a hidden window is deferred until it is shown, even when the runner is the one that shows it.
@@ -47,12 +47,10 @@ Update the package to the latest Flutter (3.50.4) and to the new versions of `wi
 - `flutter analyze` → no issues (38 at the start). `flutter test` → 46 passed; two of them need a connected display and are skipped without one. Twenty-two bugs introduced on purpose in a copy → all caught by the tests.
 - Real Windows release app, monitors at 125% and 100% → right position after: normal close, maximize, minimize, full screen, process killed, simulated logoff, close right after a move, saved position outside of every monitor, data saved by 3.1.0, obfuscated build, and leaving full screen after a relaunch, both from a normal and from a maximized window. With real key presses, from maximized to maximized on the other monitor: Win + arrows (a key every 200 and 60 ms) and Win + Shift + arrow. Also with the untouched Flutter runner, and while still inside the Windows move loop.
 - Web build → compiles. Android arm64 APK → built before the last refactoring, not repeated. README examples → compile.
-- macOS: the user confirmed that the Swift code in the README works and that restoring full screen is much better than before.
-- Not verified on macOS: the fix for maximized windows (the animation is simulated in the tests, and the rule was forced on Windows in the real app), and that the crash on the secondary display is gone. Not verified at all: Linux at runtime.
+- macOS: after the last fix the user tried the example and reported that it works perfectly. The Swift code in the README was confirmed too.
+- Not verified: Linux at runtime. The README says so.
 
 ## Next steps
 
-- On macOS, on both displays: resize the window by hand (a wrong size may still be saved), maximize it, close, reopen and un-maximize, both with the double click and with Fill. `defaults read -g AppleActionOnDoubleClick` tells which of the two the double click uses.
-- If Fill is still wrong after a relaunch, the only way found is to maximize after `show()` with `performTitleBarDoubleClick()`, which follows the setting of the user. It costs an animation visible at every launch.
-- Try Linux before publishing 4.0.0. On Linux test the position in an X11 session. On Wayland try also `GDK_BACKEND=x11`, which runs the app through XWayland: if the position is restored, mention it in the README.
-- Publish: `dart pub publish --dry-run`, then `dart pub publish`. A published version cannot be deleted.
+- Publish 4.0.0 with `dart pub publish`: decided without waiting for Linux, because apps that depend on `^3.1.0` do not get it by themselves. A published version cannot be deleted.
+- Try Linux, in a virtual machine or in WSL. Test the position in an X11 session. On Wayland try also `GDK_BACKEND=x11`, which runs the app through XWayland: if the position is restored, mention it in the README. If everything works, remove from the README the sentence about the missing test, in 4.0.1.
