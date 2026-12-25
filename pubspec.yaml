@@ -2,7 +2,7 @@ name: persistent_window_manager
 description:
   "Saves and restores desktop window position, size, maximized and full-screen
   state between app launches on Desktop platforms."
-version: 4.0.0
+version: 4.0.1
 homepage: https://github.com/ilCONDORA/persistent_window_manager
 repository: https://github.com/ilCONDORA/persistent_window_manager
 
@@ -30,6 +30,7 @@ dependencies:
   screen_retriever: ^0.4.2
   #-
   hydrated_bloc: ^11.0.0 # Persistent state management with BLoC
+  equatable: ">=2.0.5 <4.0.0" # Value equality for the state, so that identical states are not saved twice
   logger: ^2.7.0
 
 dev_dependencies:

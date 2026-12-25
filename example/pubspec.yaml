@@ -1,7 +1,7 @@
 name: persistent_window_manager_example
 description: Demonstrates how to use persistent_window_manager.
 publish_to: "none"
-version: 4.0.0+1
+version: 4.0.1+1
 
 environment:
   sdk: ^3.14.0

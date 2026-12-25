@@ -1,3 +1,7 @@
+## 4.0.1
+
+* **Architecture:** The window state now uses `equatable` (2.x or 3.x) for value equality, instead of hand-written code. Nothing changes for the apps that use this package.
+
 ## 4.0.0
 
 See "Upgrading from 3.x" in the README.

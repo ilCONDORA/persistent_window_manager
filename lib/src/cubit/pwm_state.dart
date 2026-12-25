@@ -1,8 +1,7 @@
 part of 'pwm_cubit.dart';
 
 /// Immutable snapshot of window geometry and display state persisted by [PersistentWindowManagerCubit].
-@immutable
-class PersistentWindowManagerState {
+class PersistentWindowManagerState extends Equatable {
   final Size? windowSize;
   final Offset? windowPosition;
   final bool isMaximized;
@@ -71,23 +70,9 @@ class PersistentWindowManagerState {
     );
   }
 
+  /// The fields that make two states different. If one is missing here, a change of that field alone is not saved.
   @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is PersistentWindowManagerState &&
-          runtimeType == other.runtimeType &&
-          windowSize == other.windowSize &&
-          windowPosition == other.windowPosition &&
-          isMaximized == other.isMaximized &&
-          isFullScreen == other.isFullScreen;
-
-  @override
-  int get hashCode => Object.hash(
-        windowSize,
-        windowPosition,
-        isMaximized,
-        isFullScreen,
-      );
+  List<Object?> get props => [windowSize, windowPosition, isMaximized, isFullScreen];
 }
 
 /// Initial state used by [PersistentWindowManagerCubit] on first launch.

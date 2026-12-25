@@ -18,7 +18,7 @@ Built on top of [`window_manager`](https://pub.dev/packages/window_manager), [`s
 
 - Windows
 - macOS (10.15 or later)
-- Linux (version 4.0.0 has not been tested on it yet: if something does not work, please [open an issue](https://github.com/ilCONDORA/persistent_window_manager/issues))
+- Linux (version 4 has not been tested on it yet: if something does not work, please [open an issue](https://github.com/ilCONDORA/persistent_window_manager/issues))
 
 > **Wayland:** on Linux sessions based on Wayland the window position cannot be restored, because Wayland does not let apps know or choose where their windows are. This does not apply to X11 sessions.
 
