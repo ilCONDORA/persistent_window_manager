@@ -155,6 +155,8 @@ macOS shows the window at launch, before any Dart code runs. To avoid seeing it 
   }
 ```
 
+A window that was closed in full screen reopens at its normal size for a moment, and then enters full screen: macOS does not support doing it while the window is hidden.
+
 Windows and Linux need no native change, unless your project was created with an old version of Flutter.
 
 <details>

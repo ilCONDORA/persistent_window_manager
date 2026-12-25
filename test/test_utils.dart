@@ -13,8 +13,15 @@ class MockWindow extends Mock implements Window {
   @override
   String? title;
 
-  /// The listener registered by the code under test. Call it to simulate a native event.
-  late FutureOr<void> Function(WindowEvent event) sendEvent;
+  /// The listeners registered by the code under test, by their id.
+  final Map<ListenerId, FutureOr<void> Function(WindowEvent event)> listeners = {};
+
+  /// Simulates a native event: calls the listeners in the order in which they were registered.
+  Future<void> sendEvent(WindowEvent event) async {
+    for (final FutureOr<void> Function(WindowEvent event) listener in [...listeners.values]) {
+      await listener(event);
+    }
+  }
 }
 
 /// An event to send to the code under test, which only uses it as a signal and then reads the window itself.
@@ -34,10 +41,13 @@ void stubWindow(MockWindow window, {bool isMinimized = false, bool isMaximized =
   when(() => window.size).thenReturn(const Size(800, 600).toNative());
   when(() => window.position).thenReturn(const Offset(100, 100).toNative());
   when(() => window.addListener(any())).thenAnswer((Invocation invocation) {
-    window.sendEvent = invocation.positionalArguments.single as FutureOr<void> Function(WindowEvent);
-    return 1;
+    final ListenerId listenerId = window.listeners.length + 1;
+    window.listeners[listenerId] = invocation.positionalArguments.single as FutureOr<void> Function(WindowEvent);
+    return listenerId;
   });
-  when(() => window.removeListener(any())).thenReturn(true);
+  when(() => window.removeListener(any())).thenAnswer((Invocation invocation) {
+    return window.listeners.remove(invocation.positionalArguments.single) != null;
+  });
 }
 
 /// Initializes mock storage with default behavior.

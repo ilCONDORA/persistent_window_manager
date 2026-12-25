@@ -15,9 +15,9 @@ Future<void> main() async {
     storageDirectory: kIsWeb
         ? HydratedStorageDirectory.web
         : HydratedStorageDirectory(
-            switch (Platform.operatingSystem) {
-              'windows' || 'linux' => Directory('${Directory.current.path}/DEBUG_STORAGE').path,
-              'macos' => await getApplicationSupportDirectory().then((dir) => dir.path),
+            switch (defaultTargetPlatform) {
+              .windows || .linux => Directory('${Directory.current.path}/DEBUG_STORAGE').path,
+              .macOS => await getApplicationSupportDirectory().then((dir) => dir.path),
               _ => await getTemporaryDirectory().then((dir) => dir.path),
             },
           ),

@@ -135,6 +135,24 @@ void main() {
     });
   });
 
+  /// macOS reports every full-screen window as maximized too. Believing it would maximize, at the next launch, a window
+  /// that the user never maximized.
+  test('full screen does not change the maximized flag', () {
+    fakeAsync((FakeAsync fake) {
+      // Arrange
+      cubit.startWindowTracking(window);
+      moveWindowAndWait(fake); // the window is neither maximized nor full-screen
+      stubWindow(window, isMaximized: true, isFullScreen: true);
+
+      // Act
+      moveWindowAndWait(fake);
+
+      // Assert
+      expect(cubit.state.isFullScreen, isTrue);
+      expect(cubit.state.isMaximized, isFalse);
+    });
+  });
+
   /// An event that changes nothing, like the window getting the focus, must not write to the storage.
   test('tracking does not emit when the state is already up-to-date', () {
     fakeAsync((FakeAsync fake) {

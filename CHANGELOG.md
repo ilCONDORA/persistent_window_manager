@@ -11,6 +11,7 @@ See "Upgrading from 3.x" in the README.
 * **Architecture:** Removed `PersistentWindowWrapper` and the monitor scale correction, now handled by `window_manager`. If 3.x saved the window on a monitor whose scale differs from the primary one, the window moves once, at the first launch after the upgrade.
 * **Bug fix:** A window that was maximized, then minimized and closed, now reopens maximized.
 * **Bug fix:** A window whose saved position can no longer be reached is now centered on the primary display, instead of reopening out of sight.
+* **Bug fix:** On macOS, full screen is now restored after the window is shown, because macOS does not support it on a hidden window: the previous position was lost, and the app could crash on a secondary display.
 * **Bug fix:** The saved state is no longer tied to the name of an internal class, so it is no longer lost when an obfuscated app is updated. Obfuscated apps lose the state saved by 3.x once.
 
 ## 3.1.0

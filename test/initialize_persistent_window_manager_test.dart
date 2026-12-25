@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -36,6 +37,67 @@ void main() {
     verify(() => window.minimumSize = minimumSize.toNative()).called(1);
     verify(() => window.maximumSize = maximumSize.toNative()).called(1);
     verifyNever(() => window.show());
+  });
+
+  group('restoring full screen', () {
+    /// Makes the storage answer as if the window had been closed in full screen.
+    void saveFullScreen({required bool isMaximized}) {
+      final PersistentWindowManagerState savedState = PersistentWindowManagerState(
+        windowSize: const Size(800, 600),
+        windowPosition: const Offset(100, 100),
+        isMaximized: isMaximized,
+        isFullScreen: true,
+      );
+      when(() => storage.read(any())).thenReturn(savedState.toJson());
+    }
+
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    /// Entering full screen while the window is hidden avoids showing the transition to the user.
+    test('on Windows the window enters full screen before being shown', () {
+      // Arrange
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      saveFullScreen(isMaximized: false);
+
+      // Act
+      setupWindowManagerForTest(window);
+      showWindowForTest(window);
+
+      // Assert
+      verifyInOrder([() => window.isFullScreen = true, () => window.show()]);
+      verifyNever(() => window.isFullScreen = true);
+    });
+
+    /// macOS cannot do it with a hidden window: it forgets the previous bounds, or the app crashes.
+    test('on macOS the window enters full screen only after being shown', () {
+      // Arrange
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      saveFullScreen(isMaximized: false);
+
+      // Act
+      setupWindowManagerForTest(window);
+      showWindowForTest(window);
+
+      // Assert
+      verifyInOrder([() => window.show(), () => window.isFullScreen = true]);
+      verifyNever(() => window.isFullScreen = true);
+    });
+
+    /// The user expects to find the window as it was before full screen, even after a restart.
+    test('a window that was maximized is maximized again when it leaves full screen, but only once', () async {
+      // Arrange
+      saveFullScreen(isMaximized: true);
+      setupWindowManagerForTest(window);
+      showWindowForTest(window);
+      clearInteractions(window);
+
+      // Act
+      await window.sendEvent(const WindowExitedFullScreenEvent(windowId: 1));
+      await window.sendEvent(const WindowExitedFullScreenEvent(windowId: 1));
+
+      // Assert
+      verify(() => window.maximize()).called(1);
+    });
   });
 
   group('restoring the saved position', () {

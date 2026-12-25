@@ -90,8 +90,9 @@ class PersistentWindowManagerCubit extends HydratedCubit<PersistentWindowManager
         return;
       }
 
-      final bool maximized = window.isMaximized;
       final bool fullScreen = window.isFullScreen;
+      // In full screen macOS reports the window as maximized even if it was not: keep the last known value.
+      final bool maximized = fullScreen ? _latestState.isMaximized : window.isMaximized;
       Size? newSize = _latestState.windowSize;
       Offset? newPosition = _latestState.windowPosition;
 

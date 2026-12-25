@@ -50,14 +50,48 @@ Future<void> _showWindowWhenReady(Window window) async {
     onTimeout: () => LoggingService.instance.logWarning('The first frame is late. Showing the window anyway.'),
   );
 
+  _showWindow(window);
+}
+// coverage:ignore-end
+
+/// Shows and focuses [window], completes the restoration of its full-screen state, then starts tracking it.
+void _showWindow(Window window) {
   LoggingService.instance.logInfo('Showing and focusing window.');
   window.show();
   window.focus();
 
+  final PersistentWindowManagerState windowState = PersistentWindowManagerCubit.instance.state;
+  if (windowState.isFullScreen) {
+    if (!_canEnterFullScreenWhileHidden) {
+      LoggingService.instance.logInfo('Setting window to full-screen mode.');
+      window.isFullScreen = true;
+    }
+    if (windowState.isMaximized) _maximizeAfterFullScreen(window);
+  }
+
   // Tracking starts here because a window that is still hidden may not report its restored state yet.
   PersistentWindowManagerCubit.instance.startWindowTracking(window);
 }
-// coverage:ignore-end
+
+/// Whether the window can enter full screen before being shown, so that the user never sees the transition.
+///
+/// macOS does not support it: when the window leaves full screen it has forgotten its bounds, and if it is on a
+/// secondary display the app crashes.
+bool get _canEnterFullScreenWhileHidden => defaultTargetPlatform != TargetPlatform.macOS;
+
+/// Maximizes [window] again the first time it leaves the full screen in which it was reopened.
+///
+/// Windows does not do it by itself, because the window was maximized and put in full screen while it was hidden.
+void _maximizeAfterFullScreen(Window window) {
+  late final ListenerId listenerId;
+  listenerId = window.addListener((WindowEvent event) {
+    if (event is! WindowExitedFullScreenEvent) return;
+
+    window.removeListener(listenerId);
+    LoggingService.instance.logInfo('Full screen left. Maximizing window.');
+    window.maximize();
+  });
+}
 
 /// Prepares [window], still hidden, according to the saved state and the size limits.
 /// This includes setting the size, position, maximized state, and full-screen state.
@@ -83,7 +117,7 @@ void _prepareWindow(Window window, {Size? minimumSize, Size? maximumSize}) {
     window.maximize();
   }
 
-  if (windowState.isFullScreen) {
+  if (windowState.isFullScreen && _canEnterFullScreenWhileHidden) {
     LoggingService.instance.logInfo('Setting window to full-screen mode.');
     window.isFullScreen = true;
   }
@@ -157,3 +191,7 @@ void _centerWindowOnPrimaryDisplay(Window window, Size windowSize) {
 void setupWindowManagerForTest(Window window, {Size? minimumSize, Size? maximumSize}) {
   _prepareWindow(window, minimumSize: minimumSize, maximumSize: maximumSize);
 }
+
+/// Exposes the phase that shows the window without waiting for the first frame; for testing only.
+@visibleForTesting
+void showWindowForTest(Window window) => _showWindow(window);
