@@ -8,6 +8,7 @@ import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'cubit/pwm_cubit.dart';
+import 'utils/center_window_in_area.dart';
 import 'utils/logging_service.dart';
 
 // It needs a native window, which does not exist in unit tests.
@@ -171,8 +172,6 @@ bool isWindowReachable(Rect windowBounds, List<Rect> workAreas) {
 }
 
 /// Centers [window] on the primary display, respecting its visible area.
-///
-/// [windowSize] is reduced if it does not fit, otherwise the title bar would end up above the top of the screen.
 void _centerWindowOnPrimaryDisplay(Window window, Size windowSize) {
   final Rect? workArea = DisplayManager.instance.getPrimary()?.workArea.toRect();
   if (workArea == null) {
@@ -182,8 +181,7 @@ void _centerWindowOnPrimaryDisplay(Window window, Size windowSize) {
     return;
   }
 
-  final Size fittingSize = BoxConstraints.loose(workArea.size).constrain(windowSize);
-  window.bounds = Alignment.center.inscribe(fittingSize, workArea).toNative();
+  window.bounds = centerWindowInArea(windowSize, workArea).toNative();
 }
 
 /// Exposes the window-setup phase without needing a native window; for testing only.

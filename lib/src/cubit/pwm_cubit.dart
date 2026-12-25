@@ -1,16 +1,19 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../utils/center_window_in_area.dart';
 import '../utils/logging_service.dart';
 
 part 'pwm_state.dart';
 
 /// Persists and restores desktop window size, position, maximized and full-screen state.
 /// The window is read at every event it sends, and saved when it has been still for half a second or is about to close.
-/// Window size and position are refreshed only while the window is not minimized, maximized, or full-screen.
+/// Window size and position are those to go back to: they are not refreshed while the window is minimized, maximized or
+/// full-screen, except to follow it to another monitor.
 ///
 /// Positions are logical pixels in the coordinate space that window_manager shares between all monitors, whatever their
 /// scale. They must be saved and restored as they are: any conversion would move the window at every launch.
@@ -67,6 +70,11 @@ class PersistentWindowManagerCubit extends HydratedCubit<PersistentWindowManager
 
     _trackedWindow = window;
     _windowListenerId = window.addListener((WindowEvent event) => _handleWindowEvent(window, event));
+    // The first reading does not wait for an event: even a window maximized right away needs bounds to go back to.
+    _saveTimer = Timer(_saveDelay, () {
+      _readWindowState(window);
+      _saveLatestState();
+    });
   }
 
   /// Reads [window] at every event, but postpones saving until the events stop, unless the window is about to close.
@@ -93,27 +101,41 @@ class PersistentWindowManagerCubit extends HydratedCubit<PersistentWindowManager
       final bool fullScreen = window.isFullScreen;
       // In full screen macOS reports the window as maximized even if it was not: keep the last known value.
       final bool maximized = fullScreen ? _latestState.isMaximized : window.isMaximized;
-      Size? newSize = _latestState.windowSize;
-      Offset? newPosition = _latestState.windowPosition;
 
-      // If the window is NOT maximized or full-screen, we update its size and position.
-      if (!(maximized || fullScreen)) {
-        newSize = window.size.toSize();
-        newPosition = window.position.toOffset();
+      // A maximized or full-screen window is as big as the monitor: that is not the size to go back to.
+      if (maximized || fullScreen) {
+        _latestState = _findNormalState(window).copyWith(isMaximized: maximized, isFullScreen: fullScreen);
+      } else {
+        _latestState = PersistentWindowManagerState(
+          windowSize: window.size.toSize(),
+          windowPosition: window.position.toOffset(),
+        );
       }
       LoggingService.instance.logInfo(
-        'Window state: maximized=$maximized, fullScreen=$fullScreen, size=$newSize, position=$newPosition',
-      );
-
-      _latestState = _latestState.copyWith(
-        isMaximized: maximized,
-        isFullScreen: fullScreen,
-        windowSize: newSize,
-        windowPosition: newPosition,
+        'Window state: maximized=$maximized, fullScreen=$fullScreen, '
+        'size=${_latestState.windowSize}, position=${_latestState.windowPosition}',
       );
     } catch (e, stackTrace) {
       LoggingService.instance.logError('Error while reading window state.', error: e, stackTrace: stackTrace);
     }
+  }
+
+  /// The state with the size and position that [window], now maximized or in full screen, had before.
+  PersistentWindowManagerState _findNormalState(Window window) {
+    // Windows maximizes a window in one step, so what was read last is what the user left. macOS does it with an
+    // animation, and reports each step of it: there, and on Linux to be safe, what was saved is preferred if it exists.
+    final bool useLastReading = defaultTargetPlatform == .windows || state.windowPosition == null;
+    final PersistentWindowManagerState normalState = useLastReading ? _latestState : state;
+    final PersistentWindowManagerState(:Size? windowSize, :Offset? windowPosition) = normalState;
+    if (windowSize == null || windowPosition == null) return normalState;
+
+    // A window can change monitor while it stays maximized, for example with Win + Shift + arrow. The position to go
+    // back to must follow it, because it also decides on which monitor the window is reopened.
+    final Rect monitorBounds = window.bounds.toRect();
+    if (monitorBounds.contains((windowPosition & windowSize).center)) return normalState;
+
+    final Rect normalBounds = centerWindowInArea(windowSize, monitorBounds);
+    return normalState.copyWith(windowSize: normalBounds.size, windowPosition: normalBounds.topLeft);
   }
 
   /// Emits [_latestState] if it has changed. Emitting it also writes it to the storage.

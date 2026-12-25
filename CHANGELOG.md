@@ -12,6 +12,8 @@ See "Upgrading from 3.x" in the README.
 * **Bug fix:** A window that was maximized, then minimized and closed, now reopens maximized.
 * **Bug fix:** A window whose saved position can no longer be reached is now centered on the primary display, instead of reopening out of sight.
 * **Bug fix:** On macOS, full screen is now restored after the window is shown, because macOS does not support it on a hidden window: the previous position was lost, and the app could crash on a secondary display.
+* **Bug fix:** On macOS, a window reopened maximized now goes back to its previous size and position. macOS maximizes a window with an animation, and a step of it could be saved in their place: the window then became only a few pixels smaller.
+* **Bug fix:** A window moved to another monitor while it is maximized, for example with Win + Shift + arrow, now reopens on that monitor.
 * **Bug fix:** The saved state is no longer tied to the name of an internal class, so it is no longer lost when an obfuscated app is updated. Obfuscated apps lose the state saved by 3.x once.
 
 ## 3.1.0

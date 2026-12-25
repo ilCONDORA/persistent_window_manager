@@ -40,6 +40,7 @@ void stubWindow(MockWindow window, {bool isMinimized = false, bool isMaximized =
   when(() => window.isFullScreen).thenReturn(isFullScreen);
   when(() => window.size).thenReturn(const Size(800, 600).toNative());
   when(() => window.position).thenReturn(const Offset(100, 100).toNative());
+  when(() => window.bounds).thenReturn(const Rect.fromLTWH(100, 100, 800, 600).toNative());
   when(() => window.addListener(any())).thenAnswer((Invocation invocation) {
     final ListenerId listenerId = window.listeners.length + 1;
     window.listeners[listenerId] = invocation.positionalArguments.single as FutureOr<void> Function(WindowEvent);

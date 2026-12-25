@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -131,6 +132,112 @@ void main() {
         expect(cubit.state.windowSize, isNull);
         expect(cubit.state.windowPosition, isNull);
         expect(cubit.state.isFullScreen, isTrue);
+      });
+    });
+  });
+
+  group('the bounds to go back to after a maximized window', () {
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    /// Simulates a window that has just changed its bounds, without waiting for them to be saved.
+    void changeWindow(Rect bounds, {bool isMaximized = false}) {
+      when(() => window.isMaximized).thenReturn(isMaximized);
+      when(() => window.bounds).thenReturn(bounds.toNative());
+      when(() => window.size).thenReturn(bounds.size.toNative());
+      when(() => window.position).thenReturn(bounds.topLeft.toNative());
+      window.sendEvent(windowMovedEvent);
+    }
+
+    /// macOS enlarges the window step by step, and says that it is maximized only at the end. Without this check, the
+    /// second to last step would be saved: a window just a few pixels smaller than the maximized one.
+    test('are not a step of the animation on macOS', () {
+      fakeAsync((FakeAsync fake) {
+        // Arrange
+        debugDefaultTargetPlatformOverride = .macOS;
+        cubit.startWindowTracking(window);
+        moveWindowAndWait(fake);
+
+        // Act
+        changeWindow(const Rect.fromLTWH(50, 60, 1300, 800));
+        changeWindow(const Rect.fromLTWH(9, 29, 1717, 998));
+        changeWindow(const Rect.fromLTWH(0, 25, 1728, 1002), isMaximized: true);
+        fake.elapse(const Duration(milliseconds: 500));
+
+        // Assert
+        expect(cubit.state.isMaximized, isTrue);
+        expect(cubit.state.windowPosition! & cubit.state.windowSize!, const Rect.fromLTWH(100, 100, 800, 600));
+      });
+    });
+
+    /// With Win + arrows a window crosses several places in less than a second, too fast for them to be saved.
+    test('are the last ones before maximizing on Windows, even if they lasted a moment', () {
+      fakeAsync((FakeAsync fake) {
+        // Arrange
+        debugDefaultTargetPlatformOverride = .windows;
+        cubit.startWindowTracking(window);
+        moveWindowAndWait(fake);
+
+        // Act
+        changeWindow(const Rect.fromLTWH(-960, 0, 960, 540)); // a quarter of the monitor on the left
+        fake.elapse(const Duration(milliseconds: 200));
+        changeWindow(const Rect.fromLTWH(-1920, 0, 1920, 1080), isMaximized: true);
+        fake.elapse(const Duration(milliseconds: 500));
+
+        // Assert
+        expect(cubit.state.isMaximized, isTrue);
+        expect(cubit.state.windowPosition! & cubit.state.windowSize!, const Rect.fromLTWH(-960, 0, 960, 540));
+      });
+    });
+
+    /// Win + Shift + arrow moves a maximized window without ever making it normal. The window is wider than the new
+    /// monitor, so it must be reduced in width and centered in height.
+    test('follow the window to another monitor', () {
+      fakeAsync((FakeAsync fake) {
+        // Arrange
+        cubit.startWindowTracking(window);
+        changeWindow(const Rect.fromLTWH(100, 100, 2400, 600));
+        fake.elapse(const Duration(milliseconds: 500));
+
+        // Act
+        changeWindow(const Rect.fromLTWH(-1920, 0, 1920, 1080), isMaximized: true);
+        fake.elapse(const Duration(milliseconds: 500));
+
+        // Assert
+        expect(cubit.state.windowPosition! & cubit.state.windowSize!, const Rect.fromLTWH(-1920, 240, 1920, 600));
+      });
+    });
+
+    /// In the first half second nothing is saved yet. The last reading may be a step of the animation, but at least it
+    /// tells on which monitor the window is.
+    test('are the last ones on macOS too, when nothing is saved yet', () {
+      fakeAsync((FakeAsync fake) {
+        // Arrange
+        debugDefaultTargetPlatformOverride = .macOS;
+        cubit.startWindowTracking(window);
+
+        // Act
+        changeWindow(const Rect.fromLTWH(-1800, 100, 800, 600));
+        changeWindow(const Rect.fromLTWH(-1920, 0, 1920, 1080), isMaximized: true);
+        fake.elapse(const Duration(milliseconds: 500));
+
+        // Assert
+        expect(cubit.state.windowPosition! & cubit.state.windowSize!, const Rect.fromLTWH(-1800, 100, 800, 600));
+      });
+    });
+
+    /// On the first launch the window may not send any event until it is maximized.
+    test('are known even if maximizing is the first thing that happens', () {
+      fakeAsync((FakeAsync fake) {
+        // Arrange
+        cubit.startWindowTracking(window);
+        fake.elapse(const Duration(milliseconds: 500));
+
+        // Act
+        changeWindow(const Rect.fromLTWH(0, 0, 1920, 1080), isMaximized: true);
+        fake.elapse(const Duration(milliseconds: 500));
+
+        // Assert
+        expect(cubit.state.windowPosition! & cubit.state.windowSize!, const Rect.fromLTWH(100, 100, 800, 600));
       });
     });
   });
