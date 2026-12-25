@@ -9,16 +9,24 @@ Built on top of [`window_manager`](https://pub.dev/packages/window_manager), [`s
 
 ## Features
 
-- **Zero-flicker restoration:** Restores the last saved size, position, and window state before displaying the window on startup — once the one-time native setup below is applied (without it, the OS/engine may briefly show the window with default geometry first; see [Native runner setup](#4-native-runner-setup)).
-- **Smart polling:** Samples window geometry every 750 ms and persists changes only when the geometry actually differs — no UI thread blocking during live resizing.
-- **Off-screen prevention:** Ensures windows aren't restored outside visible bounds if monitor setups change.
+- **Zero-flicker restoration:** Restores the last saved size, position, and window state before Flutter's first frame, and displays the window only when its content is ready. On macOS this needs a [small native change](#4-macos-hide-the-window-at-launch).
+- **Saves on change:** Listens to the native window events and saves the window state when it has been still for half a second, or right away when it closes. Nothing runs while the window does not change, and a crash loses at most the last half second.
+- **Off-screen prevention:** Centers the window on the primary display if its saved position can no longer be reached, for example because a monitor was unplugged.
 - **Cross-platform safety:** Automatically no-ops on web and mobile platforms, keeping your `main()` unified across all targets.
 
 ## Supported Platforms
 
 - Windows
-- macOS
+- macOS (10.15 or later)
 - Linux
+
+> **Wayland:** on Linux sessions based on Wayland the window position cannot be restored, because Wayland does not let apps know or choose where their windows are. This does not apply to X11 sessions.
+
+Flutter 3.50 / Dart 3.14 or later is required. `window_manager` compiles its native code together with your app, so Linux build machines also need the GTK 3, X11 and Xi development files:
+
+```
+sudo apt-get install libgtk-3-dev libx11-dev libxi-dev
+```
 
 ## Setup
 
@@ -28,8 +36,19 @@ Add the package to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  persistent_window_manager: ^3.1.0
+  persistent_window_manager: ^4.0.0
 ```
+
+If your app also targets Android or iOS, leave the native library out of those builds, where it is never used. Add this to the `pubspec.yaml` of your app (or of the workspace root, if you use pub workspaces):
+
+```yaml
+hooks:
+  user_defines:
+    cnativeapi:
+      skip_platforms: [android, ios]
+```
+
+This package cannot do it for you: Flutter reads these settings only from the `pubspec.yaml` of the app, not from the ones of its dependencies.
 
 ### 2. Initialize `HydratedBloc.storage`
 
@@ -37,7 +56,7 @@ dependencies:
 
 ```dart
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -54,12 +73,12 @@ void main() async {
 }
 ```
 
-### 3. Replace `runApp`
+### 3. Restore the window before `runApp`
 
-Replace `runApp` with `runAppPersistentWindowManager` — it performs window setup *before* Flutter renders its first frame, then calls `runApp` for you:
+Call `initializePersistentWindowManager` right before `runApp`:
 
 ```dart
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:persistent_window_manager/persistent_window_manager.dart';
 
 void main() async {
@@ -67,17 +86,12 @@ void main() async {
 
   // ... HydratedBloc.storage initialization ...
 
-  await runAppPersistentWindowManager(
-    const MyApp(),
-    windowOptions: const CustomWindowOptions(
-      minimumSize: Size(700, 600),
-      title: 'My App',
-    ),
-  );
+  initializePersistentWindowManager(minimumSize: const Size(700, 600));
+  runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp();
+  const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -91,89 +105,98 @@ class MyApp extends StatelessWidget {
 }
 ```
 
-**Note:** `runAppPersistentWindowManager` automatically handles platform detection. On web and mobile platforms, it simply calls `runApp` without any window management. This allows you to write a unified `main()` function that works across all targets.
+The window stays hidden until the first frame is ready, but never for more than one second. If your app has slow work to do before `runApp`, do it before calling `initializePersistentWindowManager`, otherwise the window appears empty.
+
+**Note:** `initializePersistentWindowManager` automatically handles platform detection. On web and mobile platforms it does nothing. This allows you to write a unified `main()` function that works across all targets.
 
 See `example/lib/main.dart` for a complete runnable implementation.
 
-### 4. Native runner setup
+#### Other window properties
 
-This step is what makes restoration truly flicker-free. `window_manager` (and therefore this package) only controls window visibility through its own `show()`/`hide()` calls — it has no say over the fact that the default Flutter desktop runner shows the window *on its own* as soon as it's ready, independently of and often before your saved position/size/maximized state has been applied. Without this step you may briefly see the window appear at a default position and then jump to its restored geometry.
+This package only takes care of what it restores. Everything else, like the title or the title bar, can be set directly with [`window_manager`](https://pub.dev/packages/window_manager), before calling `initializePersistentWindowManager`:
 
-Run once, from the root of your **app**:
+```dart
+import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:window_manager/window_manager.dart';
+
+void customizeWindow() {
+  // Needed only if your app also runs on the web or on mobile.
+  if (kIsWeb || !(Platform.isWindows || Platform.isMacOS || Platform.isLinux)) return;
+
+  final Window? window = WindowManager.instance.getCurrent();
+  window?.title = 'My App';
+  window?.titleBarStyle = TitleBarStyle.hidden;
+}
 ```
-dart run persistent_window_manager:setup
+
+### 4. macOS: hide the window at launch
+
+macOS shows the window at launch, before any Dart code runs. To avoid seeing it at its default position for a moment, add this to `macos/Runner/MainFlutterWindow.swift`:
+
+```diff
+  class MainFlutterWindow: NSWindow {
++   private var wasHiddenAtLaunch = false
++
+    override func awakeFromNib() {
+      // ...
+      super.awakeFromNib()
+    }
++
++   // Hides the window only the first time that macOS tries to show it.
++   override public func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
++     super.order(place, relativeTo: otherWin)
++     if !wasHiddenAtLaunch {
++       wasHiddenAtLaunch = true
++       setIsVisible(false)
++     }
++   }
+  }
 ```
 
-Add `--dry-run` to preview the changes without writing anything:
-
-```
-dart run persistent_window_manager:setup --dry-run
-```
-
-This patches, when present:
-
-- `windows/runner/win32_window.cpp` — removes `WS_VISIBLE` from window creation, if present.
-- `windows/runner/flutter_window.cpp` — disables the automatic `this->Show()` call inside `SetNextFrameCallback`.
-- `linux/my_application.cc` — disables/replaces the automatic show (handles both the legacy and the current GTK template).
-- `macos/Runner/MainFlutterWindow.swift` — adds an `order(_:relativeTo:)` override calling `window_manager`'s `hiddenWindowAtLaunch()`.
-The command is safe to re-run: every change is idempotent, and any file whose content doesn't exactly match a known template is left untouched and reported instead, so you can apply it by hand. Review `git diff` afterwards before committing, as with any generated change to native project files.
+Windows and Linux need no native change, unless your project was created with an old version of Flutter.
 
 <details>
-<summary>Manual setup (if the script reports a file as unrecognized)</summary>
+<summary>Windows and Linux projects created with an old version of Flutter</summary>
+
+The runner of these projects shows the window as soon as it is created. If you find the code below, change it.
 
 **`windows/runner/win32_window.cpp`** — in the `CreateWindow` call, remove `| WS_VISIBLE`:
- 
+
 ```diff
 - window_class, title.c_str(), WS_OVERLAPPEDWINDOW | WS_VISIBLE,
 + window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
 ```
- 
-**`windows/runner/flutter_window.cpp`** — remove the `this->Show();` call inside `SetNextFrameCallback` (leave `ForceRedraw()`, if present, untouched):
- 
-```diff
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
--   this->Show();
-  });
-```
- 
-**`linux/my_application.cc`** — depending on your Flutter SDK version, you'll have one of two variants. Modern templates connect the show to the view's `first-frame` signal:
- 
-```diff
-  static void first_frame_cb(MyApplication* self, FlView* view) {
--   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
-  }
-```
- 
-Older templates show the window immediately after creation:
- 
+
+**`linux/my_application.cc`** — replace the `gtk_widget_show` that follows `gtk_window_set_default_size`:
+
 ```diff
   gtk_window_set_default_size(window, width, height);
 - gtk_widget_show(GTK_WIDGET(window));
 + gtk_widget_realize(GTK_WIDGET(window));
 ```
- 
-**`macos/Runner/MainFlutterWindow.swift`** — add the import and override:
- 
-```diff
-  import Cocoa
-  import FlutterMacOS
-+ import window_manager
- 
-  class MainFlutterWindow: NSWindow {
-    override func awakeFromNib() {
-      // ...
-      super.awakeFromNib()
-    }
- 
-+   override public func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
-+     super.order(place, relativeTo: otherWin)
-+     hiddenWindowAtLaunch()
-+   }
-  }
-```
- 
+
 </details>
+
+## Upgrading from 3.x
+
+1. Replace `runAppPersistentWindowManager` with `initializePersistentWindowManager`, followed by your own `runApp`:
+
+   ```diff
+   - await runAppPersistentWindowManager(
+   -   const MyApp(),
+   -   windowOptions: const CustomWindowOptions(minimumSize: Size(700, 600), title: 'My App'),
+   - );
+   + initializePersistentWindowManager(minimumSize: const Size(700, 600));
+   + runApp(const MyApp());
+   ```
+
+2. `CustomWindowOptions` is gone. `minimumSize` and `maximumSize` are now parameters of `initializePersistentWindowManager`; set the others as shown in [Other window properties](#other-window-properties).
+3. On macOS, open `macos/Runner/MainFlutterWindow.swift`, delete `import window_manager` and replace the old `order` override with the one in [step 4](#4-macos-hide-the-window-at-launch). The `window_manager` Swift module no longer exists, so the app does not compile until you do it.
+4. On Windows and Linux, the changes made by the old `persistent_window_manager:setup` command can stay.
+
+The window state saved by 3.x is kept. If it was saved on a monitor whose scale differs from the primary one, the window moves once, at the first launch after the upgrade.
 
 ## Support & Contributions
 

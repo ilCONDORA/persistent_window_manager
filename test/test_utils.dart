@@ -1,107 +1,43 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:window_manager/window_manager.dart';
 
 class MockStorage extends Mock implements Storage {}
 
-/// Sets up mock method handlers for screen_retriever and window_manager channels.
-/// Includes visiblePosition and visibleSize for proper window centering.
-void setUpChannelMocks() {
-  // Mock screen_retriever for display information
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-    const MethodChannel('dev.leanflutter.plugins/screen_retriever'),
-    (MethodCall call) async {
-      if (call.method == 'getPrimaryDisplay') {
-        return {
-          'id': '1',
-          'name': 'Test Display',
-          'size': {'width': 1920.0, 'height': 1080.0},
-          'scaleFactor': 1.0,
-          'visiblePosition': {'dx': 0.0, 'dy': 0.0},
-          'visibleSize': {'width': 1920.0, 'height': 1080.0},
-        };
-      }
-      if (call.method == 'getDisplays') {
-        return [
-          {
-            'id': '1',
-            'name': 'Test Display',
-            'size': {'width': 1920.0, 'height': 1080.0},
-            'scaleFactor': 1.0,
-            'visiblePosition': {'dx': 0.0, 'dy': 0.0},
-            'visibleSize': {'width': 1920.0, 'height': 1080.0},
-          },
-        ];
-      }
-      return null;
-    },
-  );
+/// Stands in for the native window, so that the tests never touch a real one.
+class MockWindow extends Mock implements Window {
+  // Declared by hand because Mock cannot implement it: in Window its getter is nullable and its setter is not.
+  @override
+  String? title;
 
-  // Mock window_manager for window operations
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-    const MethodChannel('window_manager'),
-    (MethodCall call) async {
-      if (call.method == 'getBounds') return {'x': 100.0, 'y': 100.0, 'width': 800.0, 'height': 600.0};
-      if (call.method == 'getSize') return {'width': 800.0, 'height': 600.0};
-      if (call.method == 'isMaximized') return false;
-      if (call.method == 'isDocked') return false;
-      if (call.method == 'isMinimized') return false;
-      if (call.method == 'isFullScreen') return false;
-      if (call.method == 'isVisibleOnAllWorkspaces') return false;
-      return null;
-    },
-  );
+  /// The listener registered by the code under test. Call it to simulate a native event.
+  late FutureOr<void> Function(WindowEvent event) sendEvent;
 }
 
-/// Re-registers the window_manager mock with configurable state flags.
-void setUpWindowManagerMockWith({bool isMinimized = false, bool isMaximized = false, bool isFullScreen = false}) {
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-    const MethodChannel('window_manager'),
-    (MethodCall call) async {
-      if (call.method == 'getBounds') {
-        return {'x': 100.0, 'y': 100.0, 'width': 800.0, 'height': 600.0};
-      }
-      if (call.method == 'isMinimized') return isMinimized;
-      if (call.method == 'isMaximized') return isMaximized;
-      if (call.method == 'isDocked') return false;
-      if (call.method == 'isFullScreen') return isFullScreen;
-      if (call.method == 'isVisibleOnAllWorkspaces') return false;
-      return null;
-    },
-  );
-}
+/// An event to send to the code under test, which only uses it as a signal and then reads the window itself.
+final WindowEvent windowMovedEvent = WindowMovedEvent(windowId: 1, newPosition: Offset.zero.toNative());
 
-/// Registers a window_manager mock where [isMinimized] blocks until [completer] is completed.
-/// Pass a [Completer] created inside [fakeAsync] so the fake zone controls its resolution.
-void setUpWindowManagerMockBlocking(Completer<bool> completer) {
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-    const MethodChannel('window_manager'),
-    (MethodCall call) async {
-      if (call.method == 'isMinimized') return await completer.future;
-      if (call.method == 'getBounds') return {'x': 100.0, 'y': 100.0, 'width': 800.0, 'height': 600.0};
-      if (call.method == 'getSize') return {'width': 800.0, 'height': 600.0};
-      if (call.method == 'isMaximized') return false;
-      if (call.method == 'isDocked') return false;
-      if (call.method == 'isFullScreen') return false;
-      if (call.method == 'isVisibleOnAllWorkspaces') return false;
-      return null;
-    },
-  );
-}
+/// The event sent when the user closes the window, which stays open until the listener has completed.
+final WindowEvent closeRequestedEvent = WindowCloseRequestedEvent(windowId: 1, request: EventRequest.borrowed(0));
 
-/// Clears mock method handlers for screen_retriever and window_manager channels.
-void clearChannelMocks() {
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-    const MethodChannel('dev.leanflutter.plugins/screen_retriever'),
-    null,
-  );
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-    const MethodChannel('window_manager'),
-    null,
-  );
+/// Registers the values that mocktail needs to match any window listener. Call it once, in setUpAll.
+void registerWindowFallbackValues() => registerFallbackValue((WindowEvent event) {});
+
+/// Makes [window] report a size of 800x600, a position of (100, 100) and the given state flags.
+void stubWindow(MockWindow window, {bool isMinimized = false, bool isMaximized = false, bool isFullScreen = false}) {
+  when(() => window.isMinimized).thenReturn(isMinimized);
+  when(() => window.isMaximized).thenReturn(isMaximized);
+  when(() => window.isFullScreen).thenReturn(isFullScreen);
+  when(() => window.size).thenReturn(const Size(800, 600).toNative());
+  when(() => window.position).thenReturn(const Offset(100, 100).toNative());
+  when(() => window.addListener(any())).thenAnswer((Invocation invocation) {
+    window.sendEvent = invocation.positionalArguments.single as FutureOr<void> Function(WindowEvent);
+    return 1;
+  });
+  when(() => window.removeListener(any())).thenReturn(true);
 }
 
 /// Initializes mock storage with default behavior.

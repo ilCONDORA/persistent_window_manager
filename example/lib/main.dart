@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'package:persistent_window_manager/persistent_window_manager.dart';
@@ -14,19 +14,17 @@ Future<void> main() async {
   HydratedBloc.storage = await HydratedStorage.build(
     storageDirectory: kIsWeb
         ? HydratedStorageDirectory.web
-        : HydratedStorageDirectory(Platform.isWindows || Platform.isLinux || Platform.isMacOS
-            ? Directory('${Directory.current.path}/DEBUG_STORAGE').path
-            : await getTemporaryDirectory().then((dir) => dir.path)),
+        : HydratedStorageDirectory(
+            switch (Platform.operatingSystem) {
+              'windows' || 'linux' => Directory('${Directory.current.path}/DEBUG_STORAGE').path,
+              'macos' => await getApplicationSupportDirectory().then((dir) => dir.path),
+              _ => await getTemporaryDirectory().then((dir) => dir.path),
+            },
+          ),
   );
 
-  await runAppPersistentWindowManager(
-    const _ExampleApp(),
-    windowOptions: const CustomWindowOptions(
-      minimumSize: Size(700, 600),
-      title: 'Persistent Window Manager — Example',
-    ),
-    enableWindowStateLogging: true,
-  );
+  initializePersistentWindowManager(minimumSize: const Size(700, 600), enableWindowStateLogging: true);
+  runApp(const _ExampleApp());
 }
 
 class _ExampleApp extends StatelessWidget {
@@ -58,7 +56,7 @@ class _ExampleApp extends StatelessWidget {
                 } else {
                   return Text(
                     'This platform does not support persistent window management.\n'
-                    'But it will still function normally because the wrapper will skip the wrapper on this platform.',
+                    'But it will still function normally, because the initialization does nothing on this platform.',
                     textAlign: TextAlign.center,
                   );
                 }

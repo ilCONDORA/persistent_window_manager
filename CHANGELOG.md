@@ -1,3 +1,18 @@
+## 4.0.0
+
+See "Upgrading from 3.x" in the README.
+
+* **BREAKING CHANGE:** Requires Flutter 3.50 / Dart 3.14 and macOS 10.15, because of `window_manager` 0.7 and `screen_retriever` 0.4. Apps that also use `window_manager` directly must migrate to its new API, or import `package:window_manager/legacy.dart` (which does not compile for the web).
+* **BREAKING CHANGE:** Replaced `runAppPersistentWindowManager` with `initializePersistentWindowManager`, which does not call `runApp`: call it right before your own `runApp`.
+* **BREAKING CHANGE:** Removed `CustomWindowOptions`. `minimumSize` and `maximumSize` are now parameters of `initializePersistentWindowManager`; the other properties can be set directly with `window_manager`.
+* **BREAKING CHANGE:** Removed the `persistent_window_manager:setup` command. Current Windows and Linux runners no longer need any native change. On macOS the change is described in the README, and the one made by 3.x must be replaced: it imports a `window_manager` module that no longer exists, so the app does not compile.
+* **Architecture:** Migrated to the new native and synchronous API of `window_manager`. The window is restored before the first frame and displayed when its content is ready, so it no longer appears empty on the first launch.
+* **Architecture:** Replaced polling with native window events. The window state is saved when the window has been still for half a second, and right away when it closes.
+* **Architecture:** Removed `PersistentWindowWrapper` and the monitor scale correction, now handled by `window_manager`. If 3.x saved the window on a monitor whose scale differs from the primary one, the window moves once, at the first launch after the upgrade.
+* **Bug fix:** A window that was maximized, then minimized and closed, now reopens maximized.
+* **Bug fix:** A window whose saved position can no longer be reached is now centered on the primary display, instead of reopening out of sight.
+* **Bug fix:** The saved state is no longer tied to the name of an internal class, so it is no longer lost when an obfuscated app is updated. Obfuscated apps lose the state saved by 3.x once.
+
 ## 3.1.0
 
 * **Architecture:** Replaced `WindowListener`-based event callbacks with a 750 ms polling loop (`Timer.periodic`). `PersistentWindowWrapper` no longer implements `WindowListener`; it uses `WidgetsBindingObserver.didChangeMetrics()` instead.

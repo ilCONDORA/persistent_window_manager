@@ -27,5 +27,11 @@ pubspec.lock
 **/doc/api/
 .dart_tool/
 .flutter-plugins-dependencies
-/build/
+build/
 /coverage/
+
+# Example app: only its code is versioned
+example/DEBUG_STORAGE/
+example/linux/
+example/macos/
+example/windows/
