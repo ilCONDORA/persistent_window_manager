@@ -49,6 +49,22 @@ void main() {
     });
   });
 
+  /// On Linux a hidden window has no title bar yet: with the title bar in its size, it would grow at every launch.
+  test('saves the size without the title bar on Linux', () {
+    fakeAsync((FakeAsync fake) {
+      // Arrange
+      debugDefaultTargetPlatformOverride = .linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      cubit.startWindowTracking(window);
+
+      // Act
+      moveWindowAndWait(fake);
+
+      // Assert
+      expect(cubit.state.windowSize, const Size(790, 566));
+    });
+  });
+
   group('startWindowTracking', () {
     /// While the window is moving nothing must be saved, otherwise every event would write to the disk.
     test('updates size, position, and flags only when the window is still', () {

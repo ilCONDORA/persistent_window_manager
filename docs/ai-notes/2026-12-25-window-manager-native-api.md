@@ -52,9 +52,8 @@ Update the package to the latest Flutter (3.50.4) and to the new versions of `wi
 - Real Windows release app, monitors at 125% and 100% → right position after: normal close, maximize, minimize, full screen, process killed, simulated logoff, close right after a move, saved position outside of every monitor, data saved by 3.1.0, obfuscated build, and leaving full screen after a relaunch, both from a normal and from a maximized window. With real key presses, from maximized to maximized on the other monitor: Win + arrows (a key every 200 and 60 ms) and Win + Shift + arrow. Also with the untouched Flutter runner, and while still inside the Windows move loop.
 - Web build → compiles. Android arm64 APK → built before the last refactoring, not repeated. README examples → compile.
 - macOS: after the last fix the user tried the example and reported that it works perfectly. The Swift code in the README was confirmed too.
-- Not verified: Linux at runtime. The README says so.
+- Not verified here: Linux at runtime. See the note of 2026-12-26.
 
 ## Next steps
 
-- Publish 4.0.1 with `dart pub publish`. 4.0.0 was published on 2026-12-25 without waiting for Linux, because apps that depend on `^3.1.0` do not get it by themselves.
-- Try Linux, in a virtual machine or in WSL. Test the position in an X11 session. On Wayland try also `GDK_BACKEND=x11`, which runs the app through XWayland: if the position is restored, mention it in the README. If everything works, remove from the README the sentence about the missing test, in the next version.
+- None here: 4.0.0 and 4.0.1 were published on 2026-12-25. Linux continues in [its own note](2026-12-26-linux-x11-and-wayland.md).

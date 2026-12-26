@@ -8,8 +8,10 @@ import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'cubit/pwm_cubit.dart';
+import 'restore_window_on_linux.dart';
 import 'utils/center_window_in_area.dart';
 import 'utils/logging_service.dart';
+import 'utils/read_restorable_size.dart';
 
 // It needs a native window, which does not exist in unit tests.
 // coverage:ignore-start
@@ -40,29 +42,32 @@ void initializePersistentWindowManager({Size? minimumSize, Size? maximumSize, bo
   }
 
   _prepareWindow(window, minimumSize: minimumSize, maximumSize: maximumSize);
-  unawaited(_showWindowWhenReady(window));
+  unawaited(_showWindowWhenReady(window, minimumSize: minimumSize, maximumSize: maximumSize));
 }
 
 /// Shows and focuses [window] when Flutter has drawn the first frame, so that it never appears empty.
-Future<void> _showWindowWhenReady(Window window) async {
+Future<void> _showWindowWhenReady(Window window, {Size? minimumSize, Size? maximumSize}) async {
   // The limit is a safety net: whatever delays the first frame, the window must not stay hidden forever.
   await WidgetsFlutterBinding.ensureInitialized().waitUntilFirstFrameRasterized.timeout(
     const Duration(seconds: 1),
     onTimeout: () => LoggingService.instance.logWarning('The first frame is late. Showing the window anyway.'),
   );
 
-  _showWindow(window);
+  await _showWindow(window, minimumSize: minimumSize, maximumSize: maximumSize);
 }
 // coverage:ignore-end
 
-/// Shows and focuses [window], completes the restoration of its full-screen state, then starts tracking it.
-void _showWindow(Window window) {
+/// Shows and focuses [window], completes the restoration of its state, then starts tracking it.
+Future<void> _showWindow(Window window, {Size? minimumSize, Size? maximumSize}) async {
   LoggingService.instance.logInfo('Showing and focusing window.');
   window.show();
   window.focus();
 
   final PersistentWindowManagerState windowState = PersistentWindowManagerCubit.instance.state;
-  if (windowState.isFullScreen) {
+  if (defaultTargetPlatform == .linux) {
+    final Rect bounds = _findWindowBounds(window, windowState) ?? window.bounds.toRect();
+    await completeWindowOnLinux(window, windowState, bounds, minimumSize: minimumSize, maximumSize: maximumSize);
+  } else if (windowState.isFullScreen) {
     if (!_canEnterFullScreenWhileHidden) {
       LoggingService.instance.logInfo('Setting window to full-screen mode.');
       window.isFullScreen = true;
@@ -104,6 +109,13 @@ void _prepareWindow(Window window, {Size? minimumSize, Size? maximumSize}) {
   if (window.isMaximized) window.unmaximize();
   if (window.isMinimized) window.restore();
 
+  if (defaultTargetPlatform == .linux) {
+    final PersistentWindowManagerState windowState = PersistentWindowManagerCubit.instance.state;
+    LoggingService.instance.logInfo('Retrieved window state: $windowState');
+    prepareWindowOnLinux(window, windowState, _findWindowBounds(window, windowState) ?? window.bounds.toRect());
+    return;
+  }
+
   // The limits come before the bounds, so that they also apply to a size saved when they were different.
   if (minimumSize != null) window.minimumSize = minimumSize.toNative();
   if (maximumSize != null) window.maximumSize = maximumSize.toNative();
@@ -127,27 +139,37 @@ void _prepareWindow(Window window, {Size? minimumSize, Size? maximumSize}) {
 }
 
 /// Puts [window] back where [windowState] says it was.
+void _restoreWindowBounds(Window window, PersistentWindowManagerState windowState) {
+  final Rect? bounds = _findWindowBounds(window, windowState);
+  if (bounds == null) {
+    LoggingService.instance.logWarning('Primary display is not available. Centering window as fallback.');
+    window.setSize((windowState.windowSize ?? window.size.toSize()).toNative(), false);
+    window.center();
+    return;
+  }
+
+  LoggingService.instance.logInfo('Setting window bounds to: $bounds');
+  window.bounds = bounds.toNative();
+}
+
+/// Where [window] must be when it is neither maximized nor in full screen, according to [windowState].
 ///
 /// The window is centered on the primary display on the first launch, and also when the saved position can no longer be
-/// reached, for example because its monitor was unplugged.
-void _restoreWindowBounds(Window window, PersistentWindowManagerState windowState) {
-  final Size windowSize = windowState.windowSize ?? window.size.toSize();
+/// reached, for example because its monitor was unplugged. The result is null if there is no primary display.
+Rect? _findWindowBounds(Window window, PersistentWindowManagerState windowState) {
+  final Size windowSize = windowState.windowSize ?? readRestorableSize(window);
 
   if (windowState.windowPosition case final Offset windowPosition) {
     final Rect savedBounds = windowPosition & windowSize;
     final List<Rect> workAreas = [
       for (final Display display in DisplayManager.instance.getAll()) display.workArea.toRect(),
     ];
-    if (isWindowReachable(savedBounds, workAreas)) {
-      LoggingService.instance.logInfo('Setting window bounds to: $savedBounds');
-      window.bounds = savedBounds.toNative();
-      return;
-    }
+    if (isWindowReachable(savedBounds, workAreas)) return savedBounds;
     LoggingService.instance.logWarning('The saved bounds $savedBounds are outside of the connected displays.');
   }
 
-  LoggingService.instance.logInfo('Centering window on primary display.');
-  _centerWindowOnPrimaryDisplay(window, windowSize);
+  final Rect? workArea = DisplayManager.instance.getPrimary()?.workArea.toRect();
+  return workArea == null ? null : centerWindowInArea(windowSize, workArea);
 }
 
 /// Whether the user could still see and drag a window placed at [windowBounds].
@@ -171,19 +193,6 @@ bool isWindowReachable(Rect windowBounds, List<Rect> workAreas) {
   });
 }
 
-/// Centers [window] on the primary display, respecting its visible area.
-void _centerWindowOnPrimaryDisplay(Window window, Size windowSize) {
-  final Rect? workArea = DisplayManager.instance.getPrimary()?.workArea.toRect();
-  if (workArea == null) {
-    LoggingService.instance.logWarning('Primary display is not available. Centering window as fallback.');
-    window.setSize(windowSize.toNative(), false);
-    window.center();
-    return;
-  }
-
-  window.bounds = centerWindowInArea(windowSize, workArea).toNative();
-}
-
 /// Exposes the window-setup phase without needing a native window; for testing only.
 @visibleForTesting
 void setupWindowManagerForTest(Window window, {Size? minimumSize, Size? maximumSize}) {
@@ -192,4 +201,6 @@ void setupWindowManagerForTest(Window window, {Size? minimumSize, Size? maximumS
 
 /// Exposes the phase that shows the window without waiting for the first frame; for testing only.
 @visibleForTesting
-void showWindowForTest(Window window) => _showWindow(window);
+Future<void> showWindowForTest(Window window, {Size? minimumSize, Size? maximumSize}) {
+  return _showWindow(window, minimumSize: minimumSize, maximumSize: maximumSize);
+}

@@ -8,6 +8,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../utils/center_window_in_area.dart';
 import '../utils/logging_service.dart';
+import '../utils/read_restorable_size.dart';
 
 part 'pwm_state.dart';
 
@@ -108,7 +109,7 @@ class PersistentWindowManagerCubit extends HydratedCubit<PersistentWindowManager
         _latestState = _findNormalState(window).copyWith(isMaximized: maximized, isFullScreen: fullScreen);
       } else {
         _latestState = PersistentWindowManagerState(
-          windowSize: window.size.toSize(),
+          windowSize: readRestorableSize(window),
           windowPosition: window.position.toOffset(),
         );
       }

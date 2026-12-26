@@ -9,7 +9,7 @@ Built on top of [`window_manager`](https://pub.dev/packages/window_manager), [`s
 
 ## Features
 
-- **Zero-flicker restoration:** Restores the last saved size, position, and window state before Flutter's first frame, and displays the window only when its content is ready. On macOS this needs a [small native change](#4-macos-hide-the-window-at-launch).
+- **Zero-flicker restoration:** Restores the last saved size, position, and window state before Flutter's first frame, and displays the window only when its content is ready. On macOS this needs a [small native change](#4-macos-hide-the-window-at-launch). On Linux with X11, only the position is restored before: size and window state follow right after the window appears.
 - **Saves on change:** Listens to the native window events and saves the window state when it has been still for half a second, or right away when it closes. Nothing runs while the window does not change, and a crash loses at most the last half second.
 - **Off-screen prevention:** Centers the window on the primary display if its saved position can no longer be reached, for example because a monitor was unplugged.
 - **Cross-platform safety:** Automatically no-ops on web and mobile platforms, keeping your `main()` unified across all targets.
@@ -18,9 +18,9 @@ Built on top of [`window_manager`](https://pub.dev/packages/window_manager), [`s
 
 - Windows
 - macOS (10.15 or later)
-- Linux (version 4 has not been tested on it yet: if something does not work, please [open an issue](https://github.com/ilCONDORA/persistent_window_manager/issues))
+- Linux (X11 and Wayland)
 
-> **Wayland:** on Linux sessions based on Wayland the window position cannot be restored, because Wayland does not let apps know or choose where their windows are. This does not apply to X11 sessions.
+> **Wayland:** on Linux sessions based on Wayland the window position cannot be restored, because Wayland does not let apps know or choose where their windows are. This does not apply to X11 sessions, nor to an app started with `GDK_BACKEND=x11` in its environment, which uses X11 inside a Wayland session.
 
 Flutter 3.50 / Dart 3.14 or later is required. `window_manager` compiles its native code together with your app, so Linux build machines also need the GTK 3, X11 and Xi development files:
 
