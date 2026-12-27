@@ -26,6 +26,7 @@ Make the page of pub.dev visual: a flow diagram, and clips that show every case 
 ## Things learned
 
 - pub.dev shows neither videos nor Mermaid diagrams in a README. Animated WebP and SVG work.
+- pub.dev shows the images with a relative path only after its analysis has verified the repository. For some minutes after every publication there is their description in square brackets instead: it is not an error.
 - The content of `<details>` needs an empty line before it, otherwise Markdown is not interpreted.
 - Without the package, macOS opens a window on the monitor that has the focus: to compare two recordings, the same monitor must have it before every launch.
 - ScreenCaptureKit leaves out of a recording the apps that are already open, but around the full screen it still shows menu bar, Dock and wallpaper. Look at every frame of those moments before publishing a clip.
@@ -39,9 +40,9 @@ Make the page of pub.dev visual: a flow diagram, and clips that show every case 
 - README turned into a page with the `markdown` package, the one that pub.dev uses → images, sections and table are shown.
 - Rehearsal of the publication → 0 warnings, 53 KB, without the clips.
 - `pana` → 150 out of 160 on this PC, only because the WebP tools are missing. The same commands, run in WSL, accept the image and create its thumbnails.
+- 4.0.3 published on 2026-12-27 → 160 out of 160 on pub.dev; clips, diagram and preview image are shown.
 - Not verified: macOS with `nativeapi` 0.6.4, which was not available on the Mac of the clip; Linux on a real computer or with a fractional scale. The tests were not repeated, because no Dart file changed.
 
 ## Next steps
 
-- Publish 4.0.3, then check the images on the page of pub.dev.
 - Try macOS with `nativeapi` 0.6.4.
