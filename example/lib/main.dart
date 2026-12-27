@@ -14,16 +14,17 @@ Future<void> main() async {
   HydratedBloc.storage = await HydratedStorage.build(
     storageDirectory: kIsWeb
         ? HydratedStorageDirectory.web
-        : HydratedStorageDirectory(
-            switch (defaultTargetPlatform) {
-              .windows || .linux => '${Directory.current.path}/DEBUG_STORAGE',
-              .macOS => (await getApplicationSupportDirectory()).path,
-              _ => (await getTemporaryDirectory()).path,
-            },
-          ),
+        : HydratedStorageDirectory(switch (defaultTargetPlatform) {
+            .windows || .linux => '${Directory.current.path}/DEBUG_STORAGE',
+            .macOS => (await getApplicationSupportDirectory()).path,
+            _ => (await getTemporaryDirectory()).path,
+          }),
   );
 
-  initializePersistentWindowManager(minimumSize: const Size(700, 600), enableWindowStateLogging: true);
+  initializePersistentWindowManager(
+    minimumSize: const Size(700, 600),
+    enableWindowStateLogging: true,
+  );
   runApp(const _ExampleApp());
 }
 
@@ -31,7 +32,8 @@ class const _ExampleApp() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // The web must be excluded first, because there Platform throws an error.
-    final bool isDesktop = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+    final bool isDesktop =
+        !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
 
     return MaterialApp(
       title: 'Persistent Window Manager — Example',
