@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bloc_test/bloc_test.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -11,6 +12,11 @@ import 'package:window_manager/window_manager.dart';
 import 'test_utils.dart';
 
 void main() {
+  // What stubWindow makes the window report, once it is saved.
+  const PersistentWindowManagerState savedState = PersistentWindowManagerState(
+    windowSize: Size(800, 600),
+    windowPosition: Offset(100, 100),
+  );
   late MockStorage storage;
   late MockWindow window;
   late PersistentWindowManagerCubit cubit;
@@ -18,6 +24,8 @@ void main() {
   setUpAll(registerWindowFallbackValues);
 
   setUp(() {
+    // Without this the tests would run as if they were on Android, where the package does nothing.
+    debugDefaultTargetPlatformOverride = .windows;
     storage = MockStorage();
     initializeMockStorage(storage);
     window = MockWindow();
@@ -25,7 +33,10 @@ void main() {
     cubit = PersistentWindowManagerCubit.instance;
   });
 
-  tearDown(() => cubit.close());
+  tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
+    return cubit.close();
+  });
 
   /// Simulates a change of the window, then waits until it has been still long enough to be saved.
   void moveWindowAndWait(FakeAsync fake) {
@@ -54,7 +65,6 @@ void main() {
     fakeAsync((FakeAsync fake) {
       // Arrange
       debugDefaultTargetPlatformOverride = .linux;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       cubit.startWindowTracking(window);
 
       // Act
@@ -75,8 +85,10 @@ void main() {
         // Act
         window.sendEvent(windowMovedEvent);
         fake.elapse(const Duration(milliseconds: 400));
+        window.sendEvent(windowMovedEvent);
+        fake.elapse(const Duration(milliseconds: 400));
         final Size? sizeWhileMoving = cubit.state.windowSize;
-        moveWindowAndWait(fake);
+        fake.elapse(const Duration(milliseconds: 100));
 
         // Assert
         expect(sizeWhileMoving, isNull);
@@ -87,13 +99,25 @@ void main() {
       });
     });
 
+    /// The user may never touch the window: it must be saved anyway, so that it reopens in the same place.
+    blocTest<PersistentWindowManagerCubit, PersistentWindowManagerState>(
+      'saves a window that sends no events',
+      // Arrange
+      build: () => cubit,
+      // Act
+      act: (PersistentWindowManagerCubit cubit) => cubit.startWindowTracking(window),
+      wait: const Duration(milliseconds: 600),
+      // Assert
+      expect: () => [savedState],
+    );
+
     /// Only the first call may listen, otherwise every event would be handled twice.
-    test('duplicate call is a no-op (guard fires, logs warning)', () {
+    test('does nothing if the window is already tracked', () {
       // Arrange
       cubit.startWindowTracking(window);
 
       // Act
-      cubit.startWindowTracking(window); // _trackedWindow != null → guard
+      cubit.startWindowTracking(window);
 
       // Assert
       verify(() => window.addListener(any())).called(1);
@@ -153,8 +177,6 @@ void main() {
   });
 
   group('the bounds to go back to after a maximized window', () {
-    tearDown(() => debugDefaultTargetPlatformOverride = null);
-
     /// Simulates a window that has just changed its bounds, without waiting for them to be saved.
     void changeWindow(Rect bounds, {bool isMaximized = false}) {
       when(() => window.isMaximized).thenReturn(isMaximized);
@@ -189,7 +211,6 @@ void main() {
     test('are the last ones before maximizing on Windows, even if they lasted a moment', () {
       fakeAsync((FakeAsync fake) {
         // Arrange
-        debugDefaultTargetPlatformOverride = .windows;
         cubit.startWindowTracking(window);
         moveWindowAndWait(fake);
 
@@ -277,20 +298,20 @@ void main() {
   });
 
   /// An event that changes nothing, like the window getting the focus, must not write to the storage.
-  test('tracking does not emit when the state is already up-to-date', () {
-    fakeAsync((FakeAsync fake) {
-      // Arrange
+  blocTest<PersistentWindowManagerCubit, PersistentWindowManagerState>(
+    'a window that is still as it was saved is not saved again',
+    // Arrange
+    setUp: () => when(() => storage.read(any())).thenReturn(savedState.toJson()),
+    build: PersistentWindowManagerCubit.new,
+    // Act
+    act: (PersistentWindowManagerCubit cubit) {
       cubit.startWindowTracking(window);
-      moveWindowAndWait(fake); // first event sets state
-      final PersistentWindowManagerState stateAfterFirstEvent = cubit.state;
-
-      // Act
-      moveWindowAndWait(fake); // second event completes with same values
-
-      // Assert
-      expect(cubit.state, same(stateAfterFirstEvent));
-    });
-  });
+      window.sendEvent(windowMovedEvent);
+    },
+    wait: const Duration(milliseconds: 600),
+    // Assert
+    expect: () => [],
+  );
 
   /// One failed reading must not stop the following ones.
   test('tracking recovers after an error', () {
@@ -298,11 +319,11 @@ void main() {
       // Arrange
       cubit.startWindowTracking(window);
       when(() => window.isMinimized).thenThrow(Exception('native error'));
-      moveWindowAndWait(fake); // first event: throws → catch
-      when(() => window.isMinimized).thenReturn(false); // restore working mock
+      moveWindowAndWait(fake);
+      when(() => window.isMinimized).thenReturn(false);
 
       // Act
-      moveWindowAndWait(fake); // second event: succeeds
+      moveWindowAndWait(fake);
 
       // Assert
       expect(cubit.state.windowSize, const Size(800, 600));
@@ -311,21 +332,21 @@ void main() {
 
   group('when the window is about to close', () {
     /// The half second of waiting must be skipped, otherwise the last change would be lost.
-    test('the state is written before the listener completes', () async {
+    blocTest<PersistentWindowManagerCubit, PersistentWindowManagerState>(
+      'the state is written before the listener completes',
       // Arrange
-      cubit.startWindowTracking(window);
-      const PersistentWindowManagerState expectedState = PersistentWindowManagerState(
-        windowSize: Size(800, 600),
-        windowPosition: Offset(100, 100),
-      );
-
+      build: () => cubit,
       // Act
-      await window.sendEvent(closeRequestedEvent);
-
+      act: (PersistentWindowManagerCubit cubit) {
+        cubit.startWindowTracking(window);
+        return window.sendEvent(closeRequestedEvent);
+      },
       // Assert
-      expect(cubit.state, expectedState);
-      verify(() => storage.write('PersistentWindowManagerCubit', expectedState.toJson())).called(greaterThan(0));
-    });
+      expect: () => [savedState],
+      verify: (PersistentWindowManagerCubit cubit) {
+        verify(() => storage.write('PersistentWindowManagerCubit', savedState.toJson())).called(greaterThan(0));
+      },
+    );
 
     /// A listener that fails counts as a veto: with an error here, the user could not close the window any more.
     test('a storage error does not keep the window open', () async {
@@ -334,7 +355,7 @@ void main() {
       when(() => storage.write(any(), any())).thenThrow(Exception('disk full'));
 
       // Act
-      final Future<void> closing = Future<void>.value(window.sendEvent(closeRequestedEvent));
+      final Future<void> closing = window.sendEvent(closeRequestedEvent);
 
       // Assert
       await expectLater(closing, completes);
@@ -349,7 +370,7 @@ void main() {
         bool isClosed = false;
 
         // Act
-        Future<void>.value(window.sendEvent(closeRequestedEvent)).then((_) => isClosed = true);
+        window.sendEvent(closeRequestedEvent).then((_) => isClosed = true);
         fake.elapse(const Duration(milliseconds: 900));
         final bool isClosedTooEarly = isClosed;
         fake.elapse(const Duration(milliseconds: 100));
@@ -361,40 +382,23 @@ void main() {
     });
   });
 
-  group('serialization', () {
-    test('toJson / fromJson round-trip preserves all fields', () {
-      const state = PersistentWindowManagerState(
-        windowSize: Size(1280, 720),
-        windowPosition: Offset(50, 75),
-        isMaximized: true,
-      );
-      expect(cubit.fromJson(cubit.toJson(state)!), equals(state));
+  /// After close nothing may keep the window or the old instance alive, and nothing can be saved any more.
+  test('close stops the tracking and resets the singleton', () {
+    fakeAsync((FakeAsync fake) {
+      // Arrange
+      final PersistentWindowManagerCubit closedCubit = cubit;
+      closedCubit.startWindowTracking(window);
+      window.sendEvent(windowMovedEvent);
+
+      // Act
+      closedCubit.close();
+      fake.elapse(const Duration(milliseconds: 500));
+      cubit = PersistentWindowManagerCubit.instance;
+
+      // Assert
+      expect(window.listeners, isEmpty);
+      expect(closedCubit.state.windowSize, isNull);
+      expect(cubit, isNot(same(closedCubit)));
     });
-
-    test('fromJson handles null optional fields', () {
-      final state = cubit.fromJson({
-        'windowSize': null,
-        'windowPosition': null,
-        'isMaximized': false,
-        'isFullScreen': false,
-      });
-      expect(state?.windowSize, isNull);
-      expect(state?.windowPosition, isNull);
-    });
-  });
-
-  /// After close nothing may keep the window or the old instance alive.
-  test('close stops the tracking and resets the singleton', () async {
-    // Arrange
-    cubit.startWindowTracking(window);
-
-    // Act
-    await cubit.close();
-
-    // Assert
-    verify(() => window.removeListener(1)).called(1);
-    final PersistentWindowManagerCubit newCubit = PersistentWindowManagerCubit.instance;
-    expect(newCubit, isNot(same(cubit)));
-    cubit = newCubit; // hand off to tearDown
   });
 }

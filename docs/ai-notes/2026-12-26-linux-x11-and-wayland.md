@@ -39,7 +39,8 @@ Try the published 4.0.1 on Linux, where no 4.x version had ever run, first in WS
 - `flutter test` → 57 passed on Windows. Fourteen bugs introduced on purpose → all caught.
 - Real Windows release app, two monitors → same results as before the change: close, minimize, kill, full screen, three relaunches, Win + arrows and Win + Shift + arrow.
 - Seen once and never again, with the virtual machine busy: a window maximized one second after being moved went back to the center of its monitor. Most likely the move had not been saved yet.
-- Not verified: macOS after this change, a graphics card, a fractional scale, KDE with Wayland.
+- macOS: the user tried the example after this change and reported that it works perfectly.
+- Not verified: a graphics card, a fractional scale, KDE with Wayland.
 
 | Checks passed | 4.0.1 | 4.0.2 |
 | :- | :- | :- |
@@ -54,4 +55,4 @@ Try the published 4.0.1 on Linux, where no 4.x version had ever run, first in WS
 
 ## Next steps
 
-- Start the example once on macOS, then publish 4.0.2 with `dart pub publish`.
+- None here: the last review and the publication are in [the note of 2026-12-27](2026-12-27-review-before-publishing-4-0-2.md).

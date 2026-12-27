@@ -7,6 +7,7 @@ linter:
   rules:
     prefer_relative_imports: true
     prefer_single_quotes: true
+    use_primary_constructors: true
 analyzer:
   exclude:
     - build/**

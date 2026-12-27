@@ -1,8 +1,9 @@
-// coverage:ignore-file
 import 'package:logger/logger.dart';
 
-class LoggingService {
-  LoggingService._();
+/// Prints in the console what the package reads, restores and saves.
+///
+/// It is silent until [enable] is called, and always outside of debug mode, where [Logger] prints nothing.
+class LoggingService._() {
   static final LoggingService instance = LoggingService._();
 
   bool _enabled = false;
@@ -10,8 +11,6 @@ class LoggingService {
   final Logger _logger = Logger(
     printer: PrettyPrinter(
       methodCount: 0,
-      colors: true,
-      printEmojis: true,
       dateTimeFormat: DateTimeFormat.onlyTimeAndSinceStart,
     ),
   );

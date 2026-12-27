@@ -2,7 +2,9 @@ import 'package:flutter/widgets.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'cubit/pwm_cubit.dart';
+import 'utils/listen_once.dart';
 import 'utils/logging_service.dart';
+import 'utils/set_size_limits.dart';
 
 /// Restores what [window] accepts while it is still hidden, on Linux.
 ///
@@ -21,9 +23,9 @@ void prepareWindowOnLinux(Window window, PersistentWindowManagerState windowStat
   if (windowState.isFullScreen) {
     LoggingService.instance.logInfo('Setting window to full-screen mode.');
     window.isFullScreen = true;
-    _doOnce(window, (WindowEvent event) => event is WindowExitedFullScreenEvent, () {
+    listenOnce(window, (WindowEvent event) => event is WindowExitedFullScreenEvent, () {
       window.contentSize = bounds.size.toNative();
-      // It was not maximized before, otherwise the window would now be too tall.
+      // If it were maximized before entering full screen, the window would now be too tall.
       if (windowState.isMaximized) _maximizeWithWayland(window, bounds.size);
     });
   } else if (windowState.isMaximized) {
@@ -47,14 +49,13 @@ Future<void> completeWindowOnLinux(
     window.contentSize = bounds.size.toNative();
   }
 
-  // Maximized before having its size, the window would forget it. Limited while it is still settling, it would be
-  // enlarged by some window managers, like the one of KDE.
+  // If the window were maximized before having its size, it would forget it. If it had limits while it is still
+  // settling, some window managers, like the one of KDE, would enlarge it.
   await _waitUntilSettled(window, isSavedOnX11 ? bounds.size : null);
   // With its default size the window may not have fitted in the monitor: in that case it has been moved.
   if (isSavedOnX11) window.position = bounds.topLeft.toNative();
 
-  if (minimumSize != null) window.minimumSize = minimumSize.toNative();
-  if (maximumSize != null) window.maximumSize = maximumSize.toNative();
+  setSizeLimits(window, minimumSize: minimumSize, maximumSize: maximumSize);
 
   if (isSavedOnX11) {
     LoggingService.instance.logInfo(
@@ -78,8 +79,10 @@ Future<void> _waitUntilSettled(Window window, Size? contentSize) async {
 }
 
 /// Whether [windowState] was saved with X11. With Wayland the saved position is always zero.
+///
+/// Version 3.0 could save a position without a size. That is not enough to restore the window, so it does not count.
 bool _isSavedOnX11(PersistentWindowManagerState windowState) {
-  return windowState.windowSize != null && (windowState.windowPosition ?? Offset.zero) != Offset.zero;
+  return windowState.windowSize != null && (windowState.windowPosition ?? .zero) != .zero;
 }
 
 /// Maximizes [window], and gives it its [contentSize] back the first time it is no longer maximized.
@@ -88,18 +91,7 @@ bool _isSavedOnX11(PersistentWindowManagerState windowState) {
 void _maximizeWithWayland(Window window, Size contentSize) {
   LoggingService.instance.logInfo('Maximizing window.');
   window.maximize();
-  _doOnce(window, (WindowEvent event) => event is WindowRestoredEvent && !window.isMaximized, () {
+  listenOnce(window, (WindowEvent event) => event is WindowRestoredEvent && !window.isMaximized, () {
     window.contentSize = contentSize.toNative();
-  });
-}
-
-/// Calls [action] the first time that [window] sends an event accepted by [isExpected].
-void _doOnce(Window window, bool Function(WindowEvent event) isExpected, void Function() action) {
-  late final ListenerId listenerId;
-  listenerId = window.addListener((WindowEvent event) {
-    if (!isExpected(event)) return;
-
-    window.removeListener(listenerId);
-    action();
   });
 }

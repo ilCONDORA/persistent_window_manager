@@ -12,33 +12,22 @@ import '../utils/read_restorable_size.dart';
 
 part 'pwm_state.dart';
 
-/// Persists and restores desktop window size, position, maximized and full-screen state.
+/// Persists the size, position, maximized and full-screen state of the window.
+///
 /// The window is read at every event it sends, and saved when it has been still for half a second or is about to close.
-/// Window size and position are those to go back to: they are not refreshed while the window is minimized, maximized or
-/// full-screen, except to follow it to another monitor.
+/// Its size and position are those to go back to: they are not refreshed while the window is minimized, maximized or in
+/// full screen, except to follow it to another monitor.
 ///
 /// Positions are logical pixels in the coordinate space that window_manager shares between all monitors, whatever their
 /// scale. They must be saved and restored as they are: any conversion would move the window at every launch.
 ///
-/// **IMPORTANT:** [HydratedBloc.storage] must be initialised before this cubit is instantiated.
-class PersistentWindowManagerCubit extends HydratedCubit<PersistentWindowManagerState> {
-  PersistentWindowManagerCubit()
-    : assert(
-        () {
-          try {
-            HydratedBloc.storage;
-            return true;
-            // coverage:ignore-start
-          } catch (_) {
-            return false;
-          }
-          // coverage:ignore-end
-        }(),
-        'HydratedBloc.storage is not initialized. Please ensure that HydratedBloc.storage is set using HydratedStorage.build() in the main().',
-      ),
-      super(PersistentWindowManagerInitial());
+/// **IMPORTANT:** [HydratedBloc.storage] must be initialized before this cubit is instantiated.
+class PersistentWindowManagerCubit() extends HydratedCubit<PersistentWindowManagerState> {
+  this : super(const PersistentWindowManagerState());
 
   static PersistentWindowManagerCubit? _instance;
+
+  /// The only instance. It does not come from a widget because the window is restored before [runApp].
   static PersistentWindowManagerCubit get instance => _instance ??= PersistentWindowManagerCubit();
 
   /// How long the window must be still before its state is saved.
@@ -61,15 +50,15 @@ class PersistentWindowManagerCubit extends HydratedCubit<PersistentWindowManager
   String get storagePrefix => 'PersistentWindowManagerCubit';
 
   /// Starts tracking [window], to save its size, position, maximized and full-screen state when they change.
+  ///
   /// Tracking stops automatically when the cubit is closed.
   void startWindowTracking(Window window) {
-    LoggingService.instance.logInfo('Starting window tracking.');
-    // If it is already tracking, do nothing.
     if (_trackedWindow != null) {
       LoggingService.instance.logWarning('Window tracking is already active.');
       return;
     }
 
+    LoggingService.instance.logInfo('Starting window tracking.');
     _trackedWindow = window;
     _windowListenerId = window.addListener((WindowEvent event) => _handleWindowEvent(window, event));
     // The first reading does not wait for an event: even a window maximized right away needs bounds to go back to.
@@ -124,8 +113,9 @@ class PersistentWindowManagerCubit extends HydratedCubit<PersistentWindowManager
 
   /// The state with the size and position that [window], now maximized or in full screen, had before.
   PersistentWindowManagerState _findNormalState(Window window) {
-    // Windows maximizes a window in one step, so what was read last is what the user left. macOS does it with an
-    // animation, and reports each step of it: there, and on Linux to be safe, what was saved is preferred if it exists.
+    // Windows maximizes a window in one step, so the last reading is the place where the user left it. macOS does it
+    // with an animation and reports each step of it: there, and on Linux to be safe, the saved state is preferred if it
+    // exists.
     final bool useLastReading = defaultTargetPlatform == .windows || state.windowPosition == null;
     final PersistentWindowManagerState normalState = useLastReading ? _latestState : state;
     final PersistentWindowManagerState(:Size? windowSize, :Offset? windowPosition) = normalState;
@@ -158,6 +148,7 @@ class PersistentWindowManagerCubit extends HydratedCubit<PersistentWindowManager
   Future<void> _saveBeforeClosing() async {
     try {
       _saveLatestState();
+      // It is written again because emitting a state does not tell when the storage has finished.
       await HydratedBloc.storage.write(storageToken, toJson(state)).timeout(const Duration(seconds: 1));
       LoggingService.instance.logInfo('Window state saved before closing.');
     } catch (e, stackTrace) {

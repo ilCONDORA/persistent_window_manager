@@ -29,14 +29,14 @@ dependencies:
   window_manager: ^0.7.2
   screen_retriever: ^0.4.2
   #-
-  hydrated_bloc: ^11.0.0 # Persistent state management with BLoC
+  hydrated_bloc: ^11.0.2 # Persistent state management with BLoC
   equatable: ">=2.0.5 <4.0.0" # Value equality for the state, so that identical states are not saved twice
-  logger: ^2.7.0
+  logger: ^2.8.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  bloc_test: ^10.0.0
+  bloc_test: ^10.0.2
   mocktail: ^1.0.5
   fake_async: ^1.3.3

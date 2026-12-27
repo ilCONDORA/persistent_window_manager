@@ -5,10 +5,10 @@ import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:window_manager/window_manager.dart';
 
-class MockStorage extends Mock implements Storage {}
+class MockStorage() extends Mock implements Storage;
 
 /// Stands in for the native window, so that the tests never touch a real one.
-class MockWindow extends Mock implements Window {
+class MockWindow() extends Mock implements Window {
   // Declared by hand because Mock cannot implement it: in Window its getter is nullable and its setter is not.
   @override
   String? title;
@@ -28,12 +28,14 @@ class MockWindow extends Mock implements Window {
 final WindowEvent windowMovedEvent = WindowMovedEvent(windowId: 1, newPosition: Offset.zero.toNative());
 
 /// The event sent when the user closes the window, which stays open until the listener has completed.
-final WindowEvent closeRequestedEvent = WindowCloseRequestedEvent(windowId: 1, request: EventRequest.borrowed(0));
+final WindowEvent closeRequestedEvent = WindowCloseRequestedEvent(windowId: 1, request: .borrowed(0));
 
-/// Registers the values that mocktail needs to match any listener or size of a window. Call it once, in setUpAll.
+/// Registers the values that mocktail needs to match any listener, size or bounds of a window. Call it once, in
+/// setUpAll.
 void registerWindowFallbackValues() {
   registerFallbackValue((WindowEvent event) {});
   registerFallbackValue(Size.zero.toNative());
+  registerFallbackValue(Rect.zero.toNative());
 }
 
 /// Makes [window] report a size of 800x600, a position of (100, 100) and the given state flags.
@@ -55,12 +57,9 @@ void stubWindow(MockWindow window, {bool isMinimized = false, bool isMaximized =
   });
 }
 
-/// Initializes mock storage with default behavior.
-/// All read operations return null, all write/delete/clear operations complete successfully.
+/// Makes the package use [storage], which is empty and accepts everything that is written.
 void initializeMockStorage(MockStorage storage) {
   when(() => storage.read(any())).thenReturn(null);
   when(() => storage.write(any(), any())).thenAnswer((_) async {});
-  when(() => storage.delete(any())).thenAnswer((_) async {});
-  when(() => storage.clear()).thenAnswer((_) async {});
   HydratedBloc.storage = storage;
 }

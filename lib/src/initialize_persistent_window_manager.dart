@@ -1,3 +1,6 @@
+/// @docImport 'package:hydrated_bloc/hydrated_bloc.dart';
+library;
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
@@ -10,23 +13,29 @@ import 'package:window_manager/window_manager.dart';
 import 'cubit/pwm_cubit.dart';
 import 'restore_window_on_linux.dart';
 import 'utils/center_window_in_area.dart';
+import 'utils/listen_once.dart';
 import 'utils/logging_service.dart';
 import 'utils/read_restorable_size.dart';
+import 'utils/set_size_limits.dart';
 
 // It needs a native window, which does not exist in unit tests.
 // coverage:ignore-start
 /// Restores the window as the user left it, and from then on saves its state when it changes.
 ///
-/// Call it right before [runApp]. On desktop (Windows, macOS, Linux) it restores the saved geometry while the window is
-/// still hidden, and shows the window when the first frame is ready (true zero-flicker). If the first frame takes more
-/// than one second, the window is shown anyway.
+/// Call it right before [runApp]. On desktop (Windows, macOS, Linux) it restores the window while it is still hidden, and
+/// shows it when the first frame is ready (true zero-flicker). If the first frame takes more than one second, the window
+/// is shown anyway. What a hidden window does not support follows right after: full screen on macOS, size and window
+/// state on Linux with X11.
 ///
-/// On web / mobile it does nothing.
+/// On web and mobile it does nothing.
 ///
 /// [minimumSize] and [maximumSize] are the limits, in logical pixels, within which the user can resize the window. Any
 /// other property, like the title, can be set directly with `window_manager`.
 ///
-/// **IMPORTANT:** [HydratedBloc.storage] must be initialised before calling this.
+/// If [enableWindowStateLogging] is true, the console shows what the package reads, restores and saves. This works only
+/// in debug mode.
+///
+/// **IMPORTANT:** [HydratedBloc.storage] must be initialized before calling this.
 void initializePersistentWindowManager({Size? minimumSize, Size? maximumSize, bool enableWindowStateLogging = false}) {
   if (enableWindowStateLogging) LoggingService.instance.enable();
 
@@ -41,31 +50,29 @@ void initializePersistentWindowManager({Size? minimumSize, Size? maximumSize, bo
     return;
   }
 
-  _prepareWindow(window, minimumSize: minimumSize, maximumSize: maximumSize);
-  unawaited(_showWindowWhenReady(window, minimumSize: minimumSize, maximumSize: maximumSize));
+  prepareWindow(window, minimumSize: minimumSize, maximumSize: maximumSize);
+  unawaited(showWindowWhenReady(window, minimumSize: minimumSize, maximumSize: maximumSize));
 }
+// coverage:ignore-end
 
 /// Shows and focuses [window] when Flutter has drawn the first frame, so that it never appears empty.
-Future<void> _showWindowWhenReady(Window window, {Size? minimumSize, Size? maximumSize}) async {
+///
+/// Then it completes the restoration of its state, and starts tracking it.
+@visibleForTesting
+Future<void> showWindowWhenReady(Window window, {Size? minimumSize, Size? maximumSize}) async {
   // The limit is a safety net: whatever delays the first frame, the window must not stay hidden forever.
   await WidgetsFlutterBinding.ensureInitialized().waitUntilFirstFrameRasterized.timeout(
     const Duration(seconds: 1),
     onTimeout: () => LoggingService.instance.logWarning('The first frame is late. Showing the window anyway.'),
   );
 
-  await _showWindow(window, minimumSize: minimumSize, maximumSize: maximumSize);
-}
-// coverage:ignore-end
-
-/// Shows and focuses [window], completes the restoration of its state, then starts tracking it.
-Future<void> _showWindow(Window window, {Size? minimumSize, Size? maximumSize}) async {
   LoggingService.instance.logInfo('Showing and focusing window.');
   window.show();
   window.focus();
 
   final PersistentWindowManagerState windowState = PersistentWindowManagerCubit.instance.state;
   if (defaultTargetPlatform == .linux) {
-    final Rect bounds = _findWindowBounds(window, windowState) ?? window.bounds.toRect();
+    final Rect bounds = _findWindowBounds(window, windowState);
     await completeWindowOnLinux(window, windowState, bounds, minimumSize: minimumSize, maximumSize: maximumSize);
   } else if (windowState.isFullScreen) {
     if (!_canEnterFullScreenWhileHidden) {
@@ -83,25 +90,21 @@ Future<void> _showWindow(Window window, {Size? minimumSize, Size? maximumSize}) 
 ///
 /// macOS does not support it: when the window leaves full screen it has forgotten its bounds, and if it is on a
 /// secondary display the app crashes.
-bool get _canEnterFullScreenWhileHidden => defaultTargetPlatform != TargetPlatform.macOS;
+bool get _canEnterFullScreenWhileHidden => defaultTargetPlatform != .macOS;
 
 /// Maximizes [window] again the first time it leaves the full screen in which it was reopened.
 ///
 /// Windows does not do it by itself, because the window was maximized and put in full screen while it was hidden.
 void _maximizeAfterFullScreen(Window window) {
-  late final ListenerId listenerId;
-  listenerId = window.addListener((WindowEvent event) {
-    if (event is! WindowExitedFullScreenEvent) return;
-
-    window.removeListener(listenerId);
+  listenOnce(window, (WindowEvent event) => event is WindowExitedFullScreenEvent, () {
     LoggingService.instance.logInfo('Full screen left. Maximizing window.');
     window.maximize();
   });
 }
 
-/// Prepares [window], still hidden, according to the saved state and the size limits.
-/// This includes setting the size, position, maximized state, and full-screen state.
-void _prepareWindow(Window window, {Size? minimumSize, Size? maximumSize}) {
+/// Restores the saved state of [window], which is still hidden, as far as the platform allows it.
+@visibleForTesting
+void prepareWindow(Window window, {Size? minimumSize, Size? maximumSize}) {
   LoggingService.instance.logInfo('Preparing window with minimum size: $minimumSize, maximum size: $maximumSize');
 
   // After a hot restart the window is still in the state in which the previous run left it.
@@ -109,21 +112,20 @@ void _prepareWindow(Window window, {Size? minimumSize, Size? maximumSize}) {
   if (window.isMaximized) window.unmaximize();
   if (window.isMinimized) window.restore();
 
+  final PersistentWindowManagerState windowState = PersistentWindowManagerCubit.instance.state;
+  LoggingService.instance.logInfo('Retrieved window state: $windowState');
+
   if (defaultTargetPlatform == .linux) {
-    final PersistentWindowManagerState windowState = PersistentWindowManagerCubit.instance.state;
-    LoggingService.instance.logInfo('Retrieved window state: $windowState');
-    prepareWindowOnLinux(window, windowState, _findWindowBounds(window, windowState) ?? window.bounds.toRect());
+    prepareWindowOnLinux(window, windowState, _findWindowBounds(window, windowState));
     return;
   }
 
   // The limits come before the bounds, so that they also apply to a size saved when they were different.
-  if (minimumSize != null) window.minimumSize = minimumSize.toNative();
-  if (maximumSize != null) window.maximumSize = maximumSize.toNative();
+  setSizeLimits(window, minimumSize: minimumSize, maximumSize: maximumSize);
 
-  final PersistentWindowManagerState windowState = PersistentWindowManagerCubit.instance.state;
-  LoggingService.instance.logInfo('Retrieved window state: $windowState');
-
-  _restoreWindowBounds(window, windowState);
+  final Rect bounds = _findWindowBounds(window, windowState);
+  LoggingService.instance.logInfo('Setting window bounds to: $bounds');
+  window.bounds = bounds.toNative();
 
   if (windowState.isMaximized) {
     LoggingService.instance.logInfo('Maximizing window.');
@@ -138,25 +140,11 @@ void _prepareWindow(Window window, {Size? minimumSize, Size? maximumSize}) {
   LoggingService.instance.logInfo('Window prepared successfully.');
 }
 
-/// Puts [window] back where [windowState] says it was.
-void _restoreWindowBounds(Window window, PersistentWindowManagerState windowState) {
-  final Rect? bounds = _findWindowBounds(window, windowState);
-  if (bounds == null) {
-    LoggingService.instance.logWarning('Primary display is not available. Centering window as fallback.');
-    window.setSize((windowState.windowSize ?? window.size.toSize()).toNative(), false);
-    window.center();
-    return;
-  }
-
-  LoggingService.instance.logInfo('Setting window bounds to: $bounds');
-  window.bounds = bounds.toNative();
-}
-
 /// Where [window] must be when it is neither maximized nor in full screen, according to [windowState].
 ///
 /// The window is centered on the primary display on the first launch, and also when the saved position can no longer be
-/// reached, for example because its monitor was unplugged. The result is null if there is no primary display.
-Rect? _findWindowBounds(Window window, PersistentWindowManagerState windowState) {
+/// reached, for example because its monitor was unplugged.
+Rect _findWindowBounds(Window window, PersistentWindowManagerState windowState) {
   final Size windowSize = windowState.windowSize ?? readRestorableSize(window);
 
   if (windowState.windowPosition case final Offset windowPosition) {
@@ -168,8 +156,9 @@ Rect? _findWindowBounds(Window window, PersistentWindowManagerState windowState)
     LoggingService.instance.logWarning('The saved bounds $savedBounds are outside of the connected displays.');
   }
 
-  final Rect? workArea = DisplayManager.instance.getPrimary()?.workArea.toRect();
-  return workArea == null ? null : centerWindowInArea(windowSize, workArea);
+  // Without any display there is nothing to center the window on: it stays where it is.
+  final Rect area = DisplayManager.instance.getPrimary()?.workArea.toRect() ?? window.bounds.toRect();
+  return centerWindowInArea(windowSize, area);
 }
 
 /// Whether the user could still see and drag a window placed at [windowBounds].
@@ -180,7 +169,7 @@ Rect? _findWindowBounds(Window window, PersistentWindowManagerState windowState)
 bool isWindowReachable(Rect windowBounds, List<Rect> workAreas) {
   // Only the title bar matters: it is what the user grabs to move the window.
   const double titleBarHeight = 32;
-  final Rect titleBar = Rect.fromLTWH(windowBounds.left, windowBounds.top, windowBounds.width, titleBarHeight);
+  final Rect titleBar = .fromLTWH(windowBounds.left, windowBounds.top, windowBounds.width, titleBarHeight);
 
   // The three window buttons of Windows take about 150 pixels, so 200 always leave some room to grab the title bar.
   // A window narrower than that only has to be visible in all its width.
@@ -191,16 +180,4 @@ bool isWindowReachable(Rect windowBounds, List<Rect> workAreas) {
     final Rect visiblePart = titleBar.intersect(workArea);
     return visiblePart.width >= requiredWidth && visiblePart.height >= requiredHeight;
   });
-}
-
-/// Exposes the window-setup phase without needing a native window; for testing only.
-@visibleForTesting
-void setupWindowManagerForTest(Window window, {Size? minimumSize, Size? maximumSize}) {
-  _prepareWindow(window, minimumSize: minimumSize, maximumSize: maximumSize);
-}
-
-/// Exposes the phase that shows the window without waiting for the first frame; for testing only.
-@visibleForTesting
-Future<void> showWindowForTest(Window window, {Size? minimumSize, Size? maximumSize}) {
-  return _showWindow(window, minimumSize: minimumSize, maximumSize: maximumSize);
 }

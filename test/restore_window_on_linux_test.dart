@@ -9,7 +9,7 @@ import 'package:window_manager/window_manager.dart';
 import 'test_utils.dart';
 
 void main() {
-  const Rect bounds = Rect.fromLTWH(300, 200, 900, 600);
+  const Rect bounds = .fromLTWH(300, 200, 900, 600);
   late MockWindow window;
 
   setUpAll(registerWindowFallbackValues);
@@ -37,15 +37,21 @@ void main() {
   void applySize() => when(() => window.contentSize).thenReturn(bounds.size.toNative());
 
   /// Runs the part that follows the first frame, up to [elapsed] milliseconds after it.
-  void completeWindow(FakeAsync fake, PersistentWindowManagerState state, {required int elapsed, Size? minimumSize}) {
-    completeWindowOnLinux(window, state, bounds, minimumSize: minimumSize);
+  void completeWindow(
+    FakeAsync fake,
+    PersistentWindowManagerState state, {
+    required int elapsed,
+    Size? minimumSize,
+    Size? maximumSize,
+  }) {
+    completeWindowOnLinux(window, state, bounds, minimumSize: minimumSize, maximumSize: maximumSize);
     fake.elapse(Duration(milliseconds: elapsed));
   }
 
   /// The window already has the size chosen by the app: what it reports while it is hidden is not reliable.
   test('the first launch does not change the size', () {
     // Act
-    prepareWindowOnLinux(window, PersistentWindowManagerInitial(), bounds);
+    prepareWindowOnLinux(window, const PersistentWindowManagerState(), bounds);
 
     // Assert
     verify(() => window.position = bounds.topLeft.toNative()).called(1);
@@ -65,8 +71,8 @@ void main() {
       verifyNever(() => window.isFullScreen = true);
     });
 
-    /// Maximized before having its size, the window would later go back to the default one. The time that it takes
-    /// depends on the computer.
+    /// If it were maximized before having its size, the window would later go back to the default one. The time that it
+    /// takes depends on the computer.
     test('the window is maximized only when it has its size', () {
       fakeAsync((FakeAsync fake) {
         // Arrange
@@ -108,6 +114,22 @@ void main() {
 
         // Assert
         verify(() => window.position = bounds.topLeft.toNative()).called(1);
+      });
+    });
+
+    /// Version 3.0 could save a position alone. The size to give back is unknown, so the window keeps the one it has.
+    test('a position saved without a size does not change the size', () {
+      fakeAsync((FakeAsync fake) {
+        // Arrange
+        final PersistentWindowManagerState state = PersistentWindowManagerState(windowPosition: bounds.topLeft);
+
+        // Act
+        prepareWindowOnLinux(window, state, bounds);
+        completeWindow(fake, state, elapsed: 1000);
+
+        // Assert
+        verify(() => window.position = bounds.topLeft.toNative()).called(1);
+        verifyNever(() => window.contentSize = any());
       });
     });
 
@@ -162,7 +184,7 @@ void main() {
       verify(() => window.contentSize = bounds.size.toNative()).called(1);
     });
 
-    /// Reopened in full screen, the window would go back to its default size.
+    /// Without this, a window reopened in full screen would go back to its default size.
     test('a window that leaves full screen gets its size and is maximized again, but only once', () async {
       // Arrange
       prepareWindowOnLinux(window, savedState(withX11: false, isMaximized: true, isFullScreen: true), bounds);
@@ -178,22 +200,58 @@ void main() {
       verifyInOrder([() => window.contentSize = bounds.size.toNative(), () => window.maximize()]);
       verifyNever(() => window.maximize());
     });
-  });
 
-  /// Limited while it is hidden or has just appeared, the window would be enlarged by the window manager of KDE.
-  test('the size limits are set only after the window has settled', () {
-    fakeAsync((FakeAsync fake) {
+    /// Only a window that was maximized before full screen goes back to it.
+    test('a window that was not maximized only gets its size when it leaves full screen', () async {
       // Arrange
-      const Size minimumSize = Size(400, 300);
-      applySize();
+      prepareWindowOnLinux(window, savedState(withX11: false, isFullScreen: true), bounds);
+      clearInteractions(window);
 
       // Act
-      completeWindow(fake, savedState(withX11: true), elapsed: 99, minimumSize: minimumSize);
-      verifyNever(() => window.minimumSize = any());
-      fake.elapse(const Duration(milliseconds: 1));
+      await window.sendEvent(const WindowExitedFullScreenEvent(windowId: 1));
 
       // Assert
-      verify(() => window.minimumSize = minimumSize.toNative()).called(1);
+      verify(() => window.contentSize = bounds.size.toNative()).called(1);
+      verifyNever(() => window.maximize());
+    });
+  });
+
+  group('the size limits', () {
+    const Size minimumSize = Size(400, 300);
+    const Size maximumSize = Size(1600, 1200);
+
+    /// If it had limits while it is hidden or has just appeared, the window manager of KDE would enlarge the window.
+    test('with X11 are set only when the window has its size', () {
+      fakeAsync((FakeAsync fake) {
+        // Arrange
+        final PersistentWindowManagerState state = savedState(withX11: true);
+
+        // Act
+        completeWindow(fake, state, elapsed: 400, minimumSize: minimumSize, maximumSize: maximumSize);
+        verifyNever(() => window.minimumSize = any());
+        verifyNever(() => window.maximumSize = any());
+        applySize();
+        fake.elapse(const Duration(milliseconds: 100));
+
+        // Assert
+        verify(() => window.minimumSize = minimumSize.toNative()).called(1);
+        verify(() => window.maximumSize = maximumSize.toNative()).called(1);
+      });
+    });
+
+    /// Here the size was given before showing the window, or never on the first launch: there is nothing to wait for.
+    test('with Wayland are set right after the window is shown', () {
+      fakeAsync((FakeAsync fake) {
+        // Arrange
+        final PersistentWindowManagerState state = savedState(withX11: false);
+
+        // Act
+        completeWindow(fake, state, elapsed: 100, minimumSize: minimumSize, maximumSize: maximumSize);
+
+        // Assert
+        verify(() => window.minimumSize = minimumSize.toNative()).called(1);
+        verify(() => window.maximumSize = maximumSize.toNative()).called(1);
+      });
     });
   });
 }

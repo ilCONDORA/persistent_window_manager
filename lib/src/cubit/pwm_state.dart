@@ -1,20 +1,21 @@
 part of 'pwm_cubit.dart';
 
-/// Immutable snapshot of window geometry and display state persisted by [PersistentWindowManagerCubit].
-class PersistentWindowManagerState extends Equatable {
-  final Size? windowSize;
-  final Offset? windowPosition;
-  final bool isMaximized;
-  final bool isFullScreen;
+/// Immutable snapshot of the window, persisted by [PersistentWindowManagerCubit].
+///
+/// Size and position are those that the window has when it is neither maximized nor in full screen. They are null until
+/// they are saved for the first time.
+class const PersistentWindowManagerState({
+  /// The size in logical pixels, without the title bar on Linux. See [readRestorableSize].
+  final Size? windowSize,
 
-  /// All geometry fields are null until the first launch persists them.
-  const PersistentWindowManagerState({
-    this.windowSize,
-    this.windowPosition,
-    this.isMaximized = false,
-    this.isFullScreen = false,
-  });
+  /// The position in logical pixels. With Wayland it is always zero, because apps cannot know where their windows are.
+  final Offset? windowPosition,
 
+  /// Whether the window is maximized, or will be again when it leaves full screen.
+  final bool isMaximized = false,
+
+  final bool isFullScreen = false,
+}) extends Equatable {
   /// Returns a new instance with the specified fields replaced.
   PersistentWindowManagerState copyWith({
     Size? windowSize,
@@ -30,7 +31,9 @@ class PersistentWindowManagerState extends Equatable {
     );
   }
 
-  /// Converts the current state to a JSON map.
+  /// Converts this state to the JSON map that is saved.
+  ///
+  /// The keys must not change, otherwise the state saved by the previous versions is lost.
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
       'windowSize': windowSize == null
@@ -50,7 +53,7 @@ class PersistentWindowManagerState extends Equatable {
     };
   }
 
-  /// Creates a new instance of [PersistentWindowManagerState] from a JSON map.
+  /// Creates a state from a map made by [toJson].
   static PersistentWindowManagerState fromJson(Map<String, dynamic> json) {
     return PersistentWindowManagerState(
       windowSize: json['windowSize'] == null
@@ -74,6 +77,3 @@ class PersistentWindowManagerState extends Equatable {
   @override
   List<Object?> get props => [windowSize, windowPosition, isMaximized, isFullScreen];
 }
-
-/// Initial state used by [PersistentWindowManagerCubit] on first launch.
-final class PersistentWindowManagerInitial extends PersistentWindowManagerState {}

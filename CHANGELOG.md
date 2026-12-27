@@ -3,6 +3,8 @@
 * **Bug fix:** On Linux with X11, the window no longer grows by the height of its title bar at every launch, and it reopens at its position and on its monitor.
 * **Bug fix:** On Linux with X11, `minimumSize` no longer makes some window managers, like the one of KDE, enlarge the window at launch.
 * **Bug fix:** On Linux with Wayland, the window keeps the default size of the app at the first launch, and a window reopened maximized or in full screen goes back to its previous size.
+* **Dependencies:** Requires `hydrated_bloc` 11.0.2 and `logger` 2.8.0.
+* **Documentation:** The README now describes `enableWindowStateLogging`, available since 3.1.0. The example app no longer fails on the web.
 
 ## 4.0.1
 

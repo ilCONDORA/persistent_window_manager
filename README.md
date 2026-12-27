@@ -109,6 +109,8 @@ The window stays hidden until the first frame is ready, but never for more than 
 
 **Note:** `initializePersistentWindowManager` automatically handles platform detection. On web and mobile platforms it does nothing. This allows you to write a unified `main()` function that works across all targets.
 
+If the window does not reopen as you expect, pass `enableWindowStateLogging: true` to see in the console what the package reads, restores and saves. It works only in debug mode.
+
 See `example/lib/main.dart` for a complete runnable implementation.
 
 #### Other window properties
