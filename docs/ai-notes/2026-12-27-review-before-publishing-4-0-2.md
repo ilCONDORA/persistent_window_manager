@@ -38,9 +38,10 @@ Check the whole package before publishing 4.0.2: no redundant code, everything t
 - Calls to the window recorded in 480 combinations of system, saved state and limits → identical before and after.
 - Windows release app with `nativeapi` 0.6.4 → same results as with 0.6.3: close, minimize, maximize, full screen, kill, logoff, real Win + arrows and Win + Shift + arrow.
 - Linux Mint 27 with screens of different sizes and `nativeapi` 0.6.4 → Cinnamon with X11 23 of 23, XFCE 23 of 23, Cinnamon with Wayland 17 of 18 (the monitor, which apps cannot choose) and 18 of 18 with `GDK_BACKEND=x11`.
-- Example opened in Chrome → works. `pana` → 160 out of 160. Rehearsal of the publication → only the warning about uncommitted files.
-- Not verified: this code on macOS, and a computer without any display.
+- Example opened in Chrome → works. `pana` → 160 out of 160. Rehearsal of the publication → 0 warnings.
+- macOS: the user tried the example with this code and reported that it works.
+- Not verified: a computer without any display.
 
 ## Next steps
 
-- Try the example on macOS after `flutter pub upgrade`, then publish 4.0.2.
+- None: 4.0.2 was published on 2026-12-27.
