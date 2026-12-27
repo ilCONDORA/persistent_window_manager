@@ -2,7 +2,7 @@ name: persistent_window_manager
 description:
   "Saves and restores desktop window position, size, maximized and full-screen
   state between app launches on Desktop platforms."
-version: 4.0.2
+version: 4.0.3
 homepage: https://github.com/ilCONDORA/persistent_window_manager
 repository: https://github.com/ilCONDORA/persistent_window_manager
 
@@ -17,6 +17,10 @@ topics:
   - window-manager
   - desktop
   - desktop-window
+
+screenshots:
+  - description: "The same app closed and opened again, without and with the package."
+    path: screenshots/without-and-with-the-package.webp
 
 environment:
   sdk: ^3.14.0

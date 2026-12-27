@@ -5,6 +5,10 @@
 
 Saves and restores a Flutter desktop window's position, size, maximized, and full-screen state between sessions.
 
+![The same app closed and opened again after each action: without the package the window goes back to its default place and size, with the package it comes back as it was](docs/media/windows.webp)
+
+*Recorded on Windows 11 with two monitors. The two apps are identical, except for one call to `initializePersistentWindowManager`.*
+
 Built on top of [`window_manager`](https://pub.dev/packages/window_manager), [`screen_retriever`](https://pub.dev/packages/screen_retriever), and [`hydrated_bloc`](https://pub.dev/packages/hydrated_bloc).
 
 ## Features
@@ -16,17 +20,70 @@ Built on top of [`window_manager`](https://pub.dev/packages/window_manager), [`s
 
 ## Supported Platforms
 
-- Windows
-- macOS (10.15 or later)
-- Linux (X11 and Wayland)
+Every clip is a real recording of the same app, closed and opened again after each action. Click a system to see it.
+
+<details>
+<summary><strong>Windows</strong></summary>
+
+![Windows: position, size, maximized state, full screen and monitor are restored](docs/media/windows.webp)
+
+Recorded on a PC with Windows 11 and two monitors, at 125% and 100%.
+
+</details>
+
+<details>
+<summary><strong>macOS</strong> (10.15 or later)</summary>
+
+![macOS: position, size, maximized state, full screen and monitor are restored](docs/media/macos.webp)
+
+Recorded on a Mac with Apple silicon, macOS 27.3.1 and two monitors. The app with the package also has the [small native change](#4-macos-hide-the-window-at-launch) described below.
+
+</details>
+
+<details>
+<summary><strong>Linux with X11</strong></summary>
+
+![Linux with X11: position, size, maximized state, full screen and monitor are restored, and the window is centered if its monitor was unplugged](docs/media/linux-x11.webp)
+
+Recorded in a VirtualBox machine with Linux Mint 27, Cinnamon 6.8.7 and two monitors.
+
+</details>
+
+<details>
+<summary><strong>Linux with Wayland</strong>: everything except position and monitor</summary>
+
+![Linux with Wayland: size, maximized state and full screen are restored, the system chooses position and monitor](docs/media/linux-kde-wayland.webp)
+
+Recorded in a VirtualBox machine with Linux Mint 27, KDE Plasma 6.6.7 and two monitors.
+
+</details>
 
 > **Wayland:** on Linux sessions based on Wayland the window position cannot be restored, because Wayland does not let apps know or choose where their windows are. This does not apply to X11 sessions, nor to an app started with `GDK_BACKEND=x11` in its environment, which uses X11 inside a Wayland session.
+
+### Tested on
+
+| System | Desktop | Machine |
+| :- | :- | :- |
+| Windows 11 | - | PC, two monitors at 125% and 100% |
+| macOS 27.3.1 | - | Mac with Apple silicon, two monitors |
+| Linux Mint 27, X11 | Cinnamon 6.8.7, XFCE 4.20 | VirtualBox, two monitors |
+| Linux Mint 27, Wayland | Cinnamon 6.8.7, KDE Plasma 6.6.7 | VirtualBox, two monitors |
+| Ubuntu 26.04, X11 | KWin 6.6.4 | WSL, two virtual monitors |
+| Ubuntu 26.04, Wayland | GNOME Shell 50.1 | WSL, two virtual monitors |
+
+On the Wayland desktops the app was also started with `GDK_BACKEND=x11`: position and monitor are then restored too. On Linux the package has been tested only in virtual machines, without fractional scaling. If something does not work on your desktop, please [open an issue](https://github.com/ilCONDORA/persistent_window_manager/issues).
+
+### Requirements
 
 Flutter 3.50 / Dart 3.14 or later is required. `window_manager` compiles its native code together with your app, so Linux build machines also need the GTK 3, X11 and Xi development files:
 
 ```
 sudo apt-get install libgtk-3-dev libx11-dev libxi-dev
 ```
+
+## How it works
+
+![Flow diagram. When the app starts, the package reads the saved state, checks that the saved place can still be reached, restores the hidden window and shows it with the first frame. While the app is open, it saves the state when the window has been still for half a second, or right away when it closes.](docs/media/how-it-works.svg)
 
 ## Setup
 

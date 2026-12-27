@@ -1,3 +1,7 @@
+## 4.0.3
+
+* **Documentation:** The README now shows what the package does with a clip for every system, where it has been tested, and how it works. The code is the same as in 4.0.2.
+
 ## 4.0.2
 
 * **Bug fix:** On Linux with X11, the window no longer grows by the height of its title bar at every launch, and it reopens at its position and on its monitor.
